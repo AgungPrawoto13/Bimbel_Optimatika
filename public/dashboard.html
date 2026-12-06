@@ -184,6 +184,7 @@
               <span class="badge text-bg-light border px-3 py-2 rounded-pill fw-semibold text-dark d-inline-flex align-items-center gap-1">
                 <i class="bi bi-calendar-event text-primary"></i>
                 <select id="selectHariJadwal" class="border-0 bg-transparent fw-semibold text-dark" style="outline: none; cursor: pointer;" onchange="renderJadwalByDay(this.value)">
+                  <option value="Semua">Semua Hari</option>
                   <option value="Senin" selected>Senin</option>
                   <option value="Selasa">Selasa</option>
                   <option value="Rabu">Rabu</option>
@@ -953,17 +954,25 @@
       const tbody = document.getElementById('listJadwalHariIni');
       if (!tbody || !Array.isArray(window.__DASHBOARD_SCHEDULES__)) return;
       const target = String(dayName || '').trim().toLowerCase();
-      const filtered = window.__DASHBOARD_SCHEDULES__.filter(
-        s => String(s.day || '').trim().toLowerCase() === target
-      );
+      const showAll = target === 'semua';
+      const filtered = showAll
+        ? window.__DASHBOARD_SCHEDULES__
+        : window.__DASHBOARD_SCHEDULES__.filter(
+            s => String(s.day || '').trim().toLowerCase() === target
+          );
       if (filtered.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="4" class="text-center py-4 text-muted">Belum ada jadwal sesi belajar untuk hari ${escapeDashboardHtml(dayName)}.</td></tr>`;
+        const emptyMsg = showAll
+          ? 'Belum ada jadwal sesi belajar terdaftar di database.'
+          : `Belum ada jadwal sesi belajar untuk hari ${escapeDashboardHtml(dayName)}.`;
+        tbody.innerHTML = `<tr><td colspan="4" class="text-center py-4 text-muted">${emptyMsg}</td></tr>`;
         return;
       }
       tbody.innerHTML = filtered.map(s => {
         const gName = escapeDashboardHtml(s.group_name || s.program_name || '-');
+        const dayLbl = escapeDashboardHtml(s.day || '-');
         const startT = escapeDashboardHtml(s.start_time || '-');
         const endT = escapeDashboardHtml(s.end_time || '-');
+        const timeText = showAll ? `${dayLbl} · ${startT} - ${endT}` : `${startT} - ${endT}`;
         const lvlRaw = String(s.program_level || '-').trim() || '-';
         const lvlClass = getLevelBadgeClass(lvlRaw);
         const progName = escapeDashboardHtml(s.program_name || '-');
@@ -983,7 +992,7 @@
           <tr>
             <td>
               <div class="fw-bold text-dark">${gName}</div>
-              <div class="small text-muted"><i class="bi bi-clock me-1"></i>${startT} - ${endT}</div>
+              <div class="small text-muted"><i class="bi bi-clock me-1"></i>${timeText}</div>
             </td>
             <td>
               <span class="${lvlClass}">${escapeDashboardHtml(lvlRaw)}</span>
@@ -1010,8 +1019,12 @@
               window.__DASHBOARD_SCHEDULES__ = schedJson.schedules;
               const sel = document.getElementById('selectHariJadwal');
               if (sel && schedJson.today) {
-                sel.value = schedJson.today;
-                renderJadwalByDay(schedJson.today);
+                const hasToday = schedJson.schedules.some(
+                  s => String(s.day || '').trim().toLowerCase() === String(schedJson.today).trim().toLowerCase()
+                );
+                const defDay = (hasToday || schedJson.schedules.length === 0) ? schedJson.today : 'Semua';
+                sel.value = defDay;
+                renderJadwalByDay(defDay);
               }
             }
           }

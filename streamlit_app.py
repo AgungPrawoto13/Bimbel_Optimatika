@@ -865,6 +865,14 @@ st.markdown("""
         font-weight: 600 !important;
         font-size: 13.5px !important;
     }
+    [data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] .welcome-banner-marker) button[kind="primary"] p,
+    [data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] .welcome-banner-marker) button[data-testid="stBaseButton-primary"] p,
+    [data-testid="stVerticalBlock"]:has(> [data-testid="element-container"] .welcome-banner-marker) button[kind="primary"] p,
+    [data-testid="stVerticalBlock"]:has(> [data-testid="element-container"] .welcome-banner-marker) button[data-testid="stBaseButton-primary"] p {
+        color: #ffffff !important;
+        font-weight: 600 !important;
+        margin: 0 !important;
+    }
 
     /* Dashboard KPI Cards (Native Streamlit 4-column row) */
     div[data-testid="stVerticalBlockBorderWrapper"]:has(> div > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"] .kpi-card-marker),
@@ -3703,7 +3711,7 @@ else:
                         f'<span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#f3e8ff;color:#7e22ce;">{kpi_student["pra_count"]} PRA</span>'
                         if kpi_student.get("pra_count", 0) > 0 else ""
                     )
-                    st.markdown(f"""
+                    kc1_html = textwrap.dedent(f"""
                         <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px;">
                             <span style="font-size:12px;font-weight:700;letter-spacing:0.6px;text-transform:uppercase;color:#64748b;">DATA SISWA BIMBEL</span>
                             <span style="width:40px;height:40px;border-radius:12px;background:#eff6ff;color:#1e50bb;display:inline-flex;align-items:center;justify-content:center;font-size:18px;">
@@ -3711,14 +3719,10 @@ else:
                             </span>
                         </div>
                         <div style="font-size:25px;font-weight:800;color:#121826;line-height:1.15;margin-bottom:8px;">{kpi_student["students_count"]} Siswa</div>
-                        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
-                            {pra_pill_st}
-                            <span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#e6f0ff;color:#1e50bb;">{kpi_student["sd_count"]} SD</span>
-                            <span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#ebf4ff;color:#3182ce;">{kpi_student["smp_count"]} SMP</span>
-                            <span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#e6f6ff;color:#0284c7;">{kpi_student["sma_count"]} SMA</span>
-                        </div>
+                        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">{pra_pill_st}<span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#e6f0ff;color:#1e50bb;">{kpi_student["sd_count"]} SD</span><span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#ebf4ff;color:#3182ce;">{kpi_student["smp_count"]} SMP</span><span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#e6f6ff;color:#0284c7;">{kpi_student["sma_count"]} SMA</span></div>
                         <div style="border-top:1px solid #f1f5f9;margin-bottom:8px;"></div>
-                    """, unsafe_allow_html=True)
+                    """).strip()
+                    st.markdown(kc1_html, unsafe_allow_html=True)
                     f1_l, f1_r = st.columns([1.3, 1])
                     with f1_l:
                         st.markdown(f'<span style="font-size:12px;color:#64748b;">Status: {kpi_student["active_pct"]}% Aktif</span>', unsafe_allow_html=True)
@@ -3733,7 +3737,7 @@ else:
             with kc2:
                 with st.container(border=True):
                     st.markdown('<div class="kpi-card-marker kpi-link-green"></div>', unsafe_allow_html=True)
-                    st.markdown(f"""
+                    kc2_html = textwrap.dedent("""
                         <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px;">
                             <span style="font-size:12px;font-weight:700;letter-spacing:0.6px;text-transform:uppercase;color:#64748b;">PRESENSI HARI INI</span>
                             <span style="width:40px;height:40px;border-radius:12px;background:#ecfdf5;color:#059669;display:inline-flex;align-items:center;justify-content:center;font-size:18px;">
@@ -3741,13 +3745,10 @@ else:
                             </span>
                         </div>
                         <div style="font-size:25px;font-weight:800;color:#121826;line-height:1.15;margin-bottom:8px;">95% Hadir</div>
-                        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
-                            <span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#eaf7ee;color:#137333;">18 Hadir</span>
-                            <span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#fffbeb;color:#92400e;">1 Izin</span>
-                            <span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#fce8e6;color:#c5221f;">0 Alpa</span>
-                        </div>
+                        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;"><span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#eaf7ee;color:#137333;">18 Hadir</span><span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#fffbeb;color:#92400e;">1 Izin</span><span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#fce8e6;color:#c5221f;">0 Alpa</span></div>
                         <div style="border-top:1px solid #f1f5f9;margin-bottom:8px;"></div>
-                    """, unsafe_allow_html=True)
+                    """).strip()
+                    st.markdown(kc2_html, unsafe_allow_html=True)
                     f2_l, f2_r = st.columns([1.3, 1])
                     with f2_l:
                         st.markdown(f'<span style="font-size:12px;color:#64748b;">Sesi {html.escape(hari_wib)} aktif</span>', unsafe_allow_html=True)
@@ -3757,7 +3758,7 @@ else:
             with kc3:
                 with st.container(border=True):
                     st.markdown('<div class="kpi-card-marker kpi-link-purple"></div>', unsafe_allow_html=True)
-                    st.markdown("""
+                    kc3_html = textwrap.dedent("""
                         <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px;">
                             <span style="font-size:12px;font-weight:700;letter-spacing:0.6px;text-transform:uppercase;color:#64748b;">PENGELOLAAN TUGAS</span>
                             <span style="width:40px;height:40px;border-radius:12px;background:#f5f3ff;color:#7c3aed;display:inline-flex;align-items:center;justify-content:center;font-size:18px;">
@@ -3765,12 +3766,10 @@ else:
                             </span>
                         </div>
                         <div style="font-size:25px;font-weight:800;color:#121826;line-height:1.15;margin-bottom:8px;">4 Tugas Aktif</div>
-                        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
-                            <span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#f5f3ff;color:#7c3aed;">82% Terkumpul</span>
-                            <span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#fef3c7;color:#b45309;">1 Butuh Koreksi</span>
-                        </div>
+                        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;"><span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#f5f3ff;color:#7c3aed;">82% Terkumpul</span><span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#fef3c7;color:#b45309;">1 Butuh Koreksi</span></div>
                         <div style="border-top:1px solid #f1f5f9;margin-bottom:8px;"></div>
-                    """, unsafe_allow_html=True)
+                    """).strip()
+                    st.markdown(kc3_html, unsafe_allow_html=True)
                     f3_l, f3_r = st.columns([1.2, 1])
                     with f3_l:
                         st.markdown('<span style="font-size:12px;color:#64748b;">Semua jenjang</span>', unsafe_allow_html=True)
@@ -3780,7 +3779,7 @@ else:
             with kc4:
                 with st.container(border=True):
                     st.markdown('<div class="kpi-card-marker kpi-link-amber"></div>', unsafe_allow_html=True)
-                    st.markdown(f"""
+                    kc4_html = textwrap.dedent(f"""
                         <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px;">
                             <span style="font-size:12px;font-weight:700;letter-spacing:0.6px;text-transform:uppercase;color:#64748b;">PEMBAYARAN &amp; SPP</span>
                             <span style="width:40px;height:40px;border-radius:12px;background:#fffbeb;color:#d97706;display:inline-flex;align-items:center;justify-content:center;font-size:18px;">
@@ -3788,13 +3787,10 @@ else:
                             </span>
                         </div>
                         <div style="font-size:25px;font-weight:800;color:#121826;line-height:1.15;margin-bottom:8px;">{html.escape(kpi_billing["total_masuk_str"])}</div>
-                        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
-                            <span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#eaf7ee;color:#137333;">{kpi_billing["lunas"]} Lunas</span>
-                            <span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#fef7e0;color:#92400e;">{kpi_billing["belum"]} Belum</span>
-                            <span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#fce8e6;color:#c5221f;">{kpi_billing["menunggak"]} Menunggak</span>
-                        </div>
+                        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;"><span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#eaf7ee;color:#137333;">{kpi_billing["lunas"]} Lunas</span><span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#fef7e0;color:#92400e;">{kpi_billing["belum"]} Belum</span><span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#fce8e6;color:#c5221f;">{kpi_billing["menunggak"]} Menunggak</span></div>
                         <div style="border-top:1px solid #f1f5f9;margin-bottom:8px;"></div>
-                    """, unsafe_allow_html=True)
+                    """).strip()
+                    st.markdown(kc4_html, unsafe_allow_html=True)
                     f4_l, f4_r = st.columns([1.45, 1])
                     with f4_l:
                         st.markdown(f'<span style="font-size:12px;color:#64748b;">Total Tagihan: {html.escape(kpi_billing["total_tagihan_str"])}</span>', unsafe_allow_html=True)

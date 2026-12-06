@@ -486,22 +486,31 @@ def _level_badge_class(level_str):
 
 def build_dashboard_jadwal_rows_html(schedules, selected_day):
     """Membangun baris <tr> untuk tabel Jadwal & Sesi Belajar Hari Ini di dashboard.html."""
-    filtered = [
-        s for s in (schedules or [])
-        if str(s.get("day") or "").strip().lower() == str(selected_day or "").strip().lower()
-    ]
+    show_all = str(selected_day or "").strip().lower() == "semua"
+    filtered = (
+        list(schedules or [])
+        if show_all
+        else [
+            s for s in (schedules or [])
+            if str(s.get("day") or "").strip().lower() == str(selected_day or "").strip().lower()
+        ]
+    )
     if not filtered:
         safe_day = html_lib.escape(str(selected_day or "Hari Ini"))
-        return (
-            f'                  <tr><td colspan="4" class="text-center py-4 text-muted">'
-            f'Belum ada jadwal sesi belajar untuk hari {safe_day}.</td></tr>\n'
+        msg = (
+            "Belum ada jadwal sesi belajar terdaftar di database."
+            if show_all
+            else f"Belum ada jadwal sesi belajar untuk hari {safe_day}."
         )
+        return f'                  <tr><td colspan="4" class="text-center py-4 text-muted">{msg}</td></tr>\n'
 
     rows_html = []
     for s in filtered:
         group_name = html_lib.escape(str(s.get("group_name") or s.get("program_name") or "-"))
+        day_label = html_lib.escape(str(s.get("day") or "-"))
         start_time = html_lib.escape(str(s.get("start_time") or "-"))
         end_time = html_lib.escape(str(s.get("end_time") or "-"))
+        time_display = f"{day_label} · {start_time} - {end_time}" if show_all else f"{start_time} - {end_time}"
         level_raw = str(s.get("program_level") or "-").strip() or "-"
         level_badge = _level_badge_class(level_raw)
         safe_level = html_lib.escape(level_raw)
@@ -527,7 +536,7 @@ def build_dashboard_jadwal_rows_html(schedules, selected_day):
             f"""                  <tr>
                     <td>
                       <div class="fw-bold text-dark">{group_name}</div>
-                      <div class="small text-muted"><i class="bi bi-clock me-1"></i>{start_time} - {end_time}</div>
+                      <div class="small text-muted"><i class="bi bi-clock me-1"></i>{time_display}</div>
                     </td>
                     <td>
                       <span class="{level_badge}">{safe_level}</span>
@@ -551,7 +560,12 @@ def inject_dashboard_jadwal_html(raw_html, payload=None):
         payload = get_dashboard_schedules()
     hari_ini = payload.get("today") or "Senin"
     all_scheds = payload.get("schedules") or []
-    rows_html = build_dashboard_jadwal_rows_html(all_scheds, hari_ini)
+    has_today = any(
+        str(s.get("day") or "").strip().lower() == str(hari_ini).strip().lower()
+        for s in all_scheds
+    )
+    default_day = hari_ini if (has_today or not all_scheds) else "Semua"
+    rows_html = build_dashboard_jadwal_rows_html(all_scheds, default_day)
 
     start_tag = "<!-- DATA_JADWAL_HARI_INI_START -->"
     end_tag = "<!-- DATA_JADWAL_HARI_INI_END -->"
@@ -560,8 +574,8 @@ def inject_dashboard_jadwal_html(raw_html, payload=None):
         after = raw_html.split(end_tag, 1)[1]
         raw_html = f"{before}{start_tag}\n{rows_html}                {end_tag}{after}"
 
-    for day_opt in ("Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"):
-        sel_attr = " selected" if day_opt.lower() == hari_ini.lower() else ""
+    for day_opt in ("Semua", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"):
+        sel_attr = " selected" if day_opt.lower() == default_day.lower() else ""
         raw_html = re.sub(
             rf'<option value="{day_opt}"(?:\s+selected)?>',
             f'<option value="{day_opt}"{sel_attr}>',
