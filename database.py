@@ -619,6 +619,43 @@ def format_rupiah(nominal):
     return f"Rp {val:,}".replace(",", ".")
 
 
+def _parse_period_ym_and_due(period, due_day=10):
+    """Menghitung kode YYYYMM dan tanggal jatuh tempo (default tanggal 10) sesuai periode tagihan."""
+    today_wib = datetime.now(timezone(timedelta(hours=7))).date()
+    bln_map = {
+        'januari': 1, 'februari': 2, 'maret': 3, 'april': 4,
+        'mei': 5, 'juni': 6, 'juli': 7, 'agustus': 8,
+        'september': 9, 'oktober': 10, 'november': 11, 'desember': 12,
+    }
+    m = re.search(r'(\w+)\s+(\d{4})', str(period or ''))
+    if m:
+        bln_num = bln_map.get(m.group(1).lower())
+        year_num = int(m.group(2))
+        if bln_num:
+            return f"{year_num}{bln_num:02d}", date(year_num, bln_num, due_day)
+    return f"{today_wib.year}{today_wib.month:02d}", date(today_wib.year, today_wib.month, due_day)
+
+
+def _sync_period_due_dates(cur):
+    """Menyelaraskan due_date tagihan terbitan periode (TGH-YYYYMM-NNN) dengan kolom period."""
+    try:
+        cur.execute(
+            """
+            SELECT id, period, due_date
+            FROM bills
+            WHERE invoice_no ~ '^TGH-[0-9]{6}-[0-9]{3}$'
+              AND period IS NOT NULL;
+            """
+        )
+        for b_id, b_period, b_due in cur.fetchall():
+            _, expected_due = _parse_period_ym_and_due(b_period)
+            current_due = b_due.date() if isinstance(b_due, datetime) else b_due
+            if current_due != expected_due:
+                cur.execute("UPDATE bills SET due_date = %s WHERE id = %s;", (expected_due, b_id))
+    except Exception:
+        pass
+
+
 def _ensure_cascade_fk(cur, child_table, child_col, parent_table, constraint_name):
     """Memastikan foreign key child_table(child_col) -> parent_table(id) memakai ON DELETE CASCADE."""
     try:
@@ -697,6 +734,8 @@ def _ensure_billing_tables_and_seed(conn):
 
         cur.execute("SELECT COUNT(*) FROM bills;")
         bill_count = cur.fetchone()[0]
+        if bill_count > 0:
+            _sync_period_due_dates(cur)
         if bill_count == 0:
             today_wib = datetime.now(timezone(timedelta(hours=7))).date()
             future_due = today_wib + timedelta(days=14)
@@ -938,23 +977,6 @@ def get_bills_by_period(period="Oktober 2026"):
         if str(b.get("period") or "Oktober 2026").strip().lower() == str(period).strip().lower()
     ]
     return filtered
-
-
-def _parse_period_ym_and_due(period, due_day=10):
-    """Menghitung kode YYYYMM dan tanggal jatuh tempo (default tanggal 10) sesuai periode tagihan."""
-    today_wib = datetime.now(timezone(timedelta(hours=7))).date()
-    bln_map = {
-        'januari': 1, 'februari': 2, 'maret': 3, 'april': 4,
-        'mei': 5, 'juni': 6, 'juli': 7, 'agustus': 8,
-        'september': 9, 'oktober': 10, 'november': 11, 'desember': 12,
-    }
-    m = re.search(r'(\w+)\s+(\d{4})', str(period or ''))
-    if m:
-        bln_num = bln_map.get(m.group(1).lower())
-        year_num = int(m.group(2))
-        if bln_num:
-            return f"{year_num}{bln_num:02d}", date(year_num, bln_num, due_day)
-    return f"{today_wib.year}{today_wib.month:02d}", date(today_wib.year, today_wib.month, due_day)
 
 
 def publish_bills_for_period(period="Oktober 2026"):

@@ -2529,7 +2529,7 @@ elif menu == "Pembayaran":
                 sel_bill = st.selectbox(
                     "Tagihan",
                     bills,
-                    format_func=lambda b: f"{b['student_name']} · sisa {database.format_rupiah(b['remaining_amount'])}",
+                    format_func=lambda b: f"{b['student_name']} ({b.get('period') or 'Oktober 2026'}) · sisa {database.format_rupiah(b['remaining_amount'])}",
                 )
             else:
                 sel_bill = None
@@ -2589,20 +2589,22 @@ elif menu == "Pembayaran":
     with st.container(border=True):
         st.markdown('<div class="table-card-marker"></div>', unsafe_allow_html=True)
 
-        th1, th2, th3, th4, th5, th6, th7 = st.columns([2.0, 1.4, 1.4, 1.4, 1.4, 1.2, 1.2])
+        th1, th2, th3, th4, th5, th6, th7, th8 = st.columns([1.8, 1.3, 1.3, 1.3, 1.3, 1.3, 1.2, 1.1])
         with th1:
             st.markdown('<div class="table-th table-header-marker">SISWA</div>', unsafe_allow_html=True)
         with th2:
-            st.markdown('<div class="table-th">JATUH TEMPO</div>', unsafe_allow_html=True)
+            st.markdown('<div class="table-th">PERIODE</div>', unsafe_allow_html=True)
         with th3:
-            st.markdown('<div class="table-th">TAGIHAN</div>', unsafe_allow_html=True)
+            st.markdown('<div class="table-th">JATUH TEMPO</div>', unsafe_allow_html=True)
         with th4:
-            st.markdown('<div class="table-th">DIBAYAR</div>', unsafe_allow_html=True)
+            st.markdown('<div class="table-th">TAGIHAN</div>', unsafe_allow_html=True)
         with th5:
-            st.markdown('<div class="table-th">SISA</div>', unsafe_allow_html=True)
+            st.markdown('<div class="table-th">DIBAYAR</div>', unsafe_allow_html=True)
         with th6:
-            st.markdown('<div class="table-th">STATUS</div>', unsafe_allow_html=True)
+            st.markdown('<div class="table-th">SISA</div>', unsafe_allow_html=True)
         with th7:
+            st.markdown('<div class="table-th">STATUS</div>', unsafe_allow_html=True)
+        with th8:
             st.markdown('<div class="table-th"></div>', unsafe_allow_html=True)
 
         if pay_load_err is not None:
@@ -2615,20 +2617,22 @@ elif menu == "Pembayaran":
             )
         else:
             for b in bills:
-                r1, r2, r3, r4, r5, r6, r7 = st.columns([2.0, 1.4, 1.4, 1.4, 1.4, 1.2, 1.2])
+                r1, r2, r3, r4, r5, r6, r7, r8 = st.columns([1.8, 1.3, 1.3, 1.3, 1.3, 1.3, 1.2, 1.1])
                 with r1:
                     st.markdown(f'<div class="program-name-cell">{html.escape(b["student_name"])}</div>', unsafe_allow_html=True)
                 with r2:
-                    st.markdown(f'<div class="table-text-cell">{html.escape(b["due_date_str"])}</div>', unsafe_allow_html=True)
+                    st.markdown(f'<div class="table-text-cell">{html.escape(b.get("period") or "Oktober 2026")}</div>', unsafe_allow_html=True)
                 with r3:
-                    st.markdown(f'<div class="table-text-cell">{database.format_rupiah(b["total_amount"])}</div>', unsafe_allow_html=True)
+                    st.markdown(f'<div class="table-text-cell">{html.escape(b["due_date_str"])}</div>', unsafe_allow_html=True)
                 with r4:
-                    st.markdown(f'<div class="table-text-cell">{database.format_rupiah(b["paid_amount"])}</div>', unsafe_allow_html=True)
+                    st.markdown(f'<div class="table-text-cell">{database.format_rupiah(b["total_amount"])}</div>', unsafe_allow_html=True)
                 with r5:
-                    st.markdown(f'<div class="table-text-cell">{database.format_rupiah(b["remaining_amount"])}</div>', unsafe_allow_html=True)
+                    st.markdown(f'<div class="table-text-cell">{database.format_rupiah(b["paid_amount"])}</div>', unsafe_allow_html=True)
                 with r6:
-                    st.markdown(f'<span class="{html.escape(b["badge_class"])}">{html.escape(b["status"])}</span>', unsafe_allow_html=True)
+                    st.markdown(f'<div class="table-text-cell">{database.format_rupiah(b["remaining_amount"])}</div>', unsafe_allow_html=True)
                 with r7:
+                    st.markdown(f'<span class="{html.escape(b["badge_class"])}">{html.escape(b["status"])}</span>', unsafe_allow_html=True)
+                with r8:
                     btn_lbl = "Reset" if b["paid_amount"] > 0 else "Hapus"
                     if st.button(btn_lbl, key=f"btn_del_pay_{b['bill_id']}", type="secondary"):
                         try:
