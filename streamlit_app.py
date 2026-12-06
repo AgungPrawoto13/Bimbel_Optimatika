@@ -2949,6 +2949,8 @@ elif menu == "Siswa dan Wali":
 elif menu == "Kelompok Belajar":
     if "inhal_search_result" not in st.session_state:
         st.session_state["inhal_search_result"] = None
+    if "inhal_records" not in st.session_state:
+        st.session_state["inhal_records"] = []
 
     # Ambil data dinamis dari database Neon PostgreSQL
     db_students, db_progs, db_tutors, db_rooms, db_groups, all_schedules = [], [], [], [], [], []
@@ -3119,13 +3121,24 @@ elif menu == "Kelompok Belajar":
                             if sisa_kursi > 0 and not already_in:
                                 if st.button("Daftarkan ke Kelas Ini", key=f"btn_daftar_inhal_{g['id']}", type="primary", use_container_width=True):
                                     try:
-                                        database.add_study_group_member(
+                                        member_row_id = database.add_study_group_member(
                                             g["id"],
                                             inhal_search["student_id"],
                                             is_inhal=True,
                                             source_day=inhal_search["hari_asal"],
                                             target_day=inhal_search["hari_tujuan"],
                                         )
+                                        st.session_state["inhal_records"].insert(0, {
+                                            "member_id": member_row_id,
+                                            "student_id": inhal_search["student_id"],
+                                            "student": inhal_search["siswa"],
+                                            "program": g["program_name"],
+                                            "hariAsal": inhal_search["hari_asal"],
+                                            "hariTujuan": inhal_search["hari_tujuan"],
+                                            "jam": jam_display,
+                                            "ruang": g["room_name"],
+                                            "tutor": g["tutor_name"],
+                                        })
                                         st.toast(f"✓ Siswa '{inhal_search['siswa']}' dijadwalkan ke {g['name']}!", icon="🎉")
                                         st.rerun()
                                     except ValueError as ve:
@@ -3299,15 +3312,24 @@ elif menu == "Kelompok Belajar":
                         if not mems:
                             st.markdown("<p style='color: #94a3b8; font-size: 13px; text-align: center; margin: 16px 0;'>Belum ada anggota.</p>", unsafe_allow_html=True)
                         else:
+                            inhal_map = {
+                                r["member_id"]: r.get("hariAsal", "Senin")
+                                for r in st.session_state.get("inhal_records", [])
+                            }
                             for m in mems:
                                 c_name, c_del = st.columns([3.8, 1.4])
                                 with c_name:
-                                    inhal_tag = f'<span class="badge-inhal-st">Inhal: Ganti {html.escape(m.get("source_day") or "Senin")}</span>' if m.get("is_inhal") else ""
+                                    src_day = inhal_map.get(m["member_id"])
+                                    inhal_tag = f'<span class="badge-inhal-st">Inhal: Ganti {html.escape(src_day)}</span>' if src_day else ""
                                     st.markdown(f'<div style="font-size: 13.5px; font-weight: 500; color: #1e293b; padding-top: 4px;">{html.escape(m["student_name"])}{inhal_tag}</div>', unsafe_allow_html=True)
                                 with c_del:
                                     if st.button("Keluarkan", key=f"btn_rem_mem_{m['member_id']}", type="secondary"):
                                         try:
                                             database.remove_study_group_member(m["member_id"])
+                                            st.session_state["inhal_records"] = [
+                                                r for r in st.session_state.get("inhal_records", [])
+                                                if r.get("member_id") != m["member_id"]
+                                            ]
                                             st.toast(f"✓ Siswa '{m['student_name']}' dikeluarkan dari {g['name']}.")
                                             st.rerun()
                                         except Exception as e:
@@ -3316,27 +3338,27 @@ elif menu == "Kelompok Belajar":
                         st.markdown('<div style="border-top: 1px solid #f1f5f9; margin-top: 10px; padding-top: 8px;"></div>', unsafe_allow_html=True)
                         if st.button("Hapus Kelompok", key=f"btn_del_grp_{g['id']}", type="secondary", use_container_width=True):
                             try:
+                                row_id_set = set(g.get("row_ids") or [g["id"]])
                                 database.delete_study_group(g["id"])
+                                st.session_state["inhal_records"] = [
+                                    r for r in st.session_state.get("inhal_records", [])
+                                    if r.get("member_id") not in row_id_set
+                                ]
                                 st.toast(f"✓ Kelompok '{g['name']}' dihapus dari Neon.", icon="🗑️")
                                 st.rerun()
                             except Exception as e:
                                 st.error(f"Gagal menghapus kelompok: {e}")
 
-    # CARD 4: TABEL RIWAYAT PENJADWALAN KELAS PENGGANTI (INHAL) AKTIF DARI NEON
-    inhal_recs = []
-    for g in db_groups:
-        for m in (g.get("members") or []):
-            if m.get("is_inhal"):
-                inhal_recs.append({
-                    "member_id": m["member_id"],
-                    "student": m["student_name"],
-                    "program": g["program_name"],
-                    "hariAsal": m.get("source_day") or "-",
-                    "hariTujuan": m.get("target_day") or "-",
-                    "jam": g.get("schedule_summary") or "-",
-                    "ruang": g.get("room_name") or "-",
-                    "tutor": g.get("tutor_name") or "-",
-                })
+    # CARD 4: TABEL RIWAYAT PENJADWALAN KELAS PENGGANTI (INHAL) AKTIF
+    active_member_ids = {
+        m["member_id"]
+        for g in db_groups
+        for m in (g.get("members") or [])
+    }
+    inhal_recs = [
+        r for r in st.session_state.get("inhal_records", [])
+        if r.get("member_id") in active_member_ids
+    ]
 
     with st.container(border=True):
         st.markdown("""
@@ -3386,6 +3408,10 @@ elif menu == "Kelompok Belajar":
                     if st.button("Batalkan", key=f"btn_canc_inhal_{r['member_id']}", type="secondary"):
                         try:
                             database.remove_study_group_member(r["member_id"])
+                            st.session_state["inhal_records"] = [
+                                item for item in st.session_state.get("inhal_records", [])
+                                if item.get("member_id") != r["member_id"]
+                            ]
                             st.toast(f"✓ Jadwal inhal untuk '{r['student']}' dibatalkan.")
                             st.rerun()
                         except Exception as e:

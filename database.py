@@ -656,47 +656,33 @@ _STUDY_GROUP_DDL_LOCK = threading.Lock()
 
 
 def _ensure_study_group_tables(conn):
-    """Memastikan tabel study_group_members tersedia secara aman dari race condition PostgreSQL."""
+    """Menghapus tabel study_group_members (jika ada) dan memastikan kolom student_id ada di study_groups."""
     with _STUDY_GROUP_DDL_LOCK:
         with conn.cursor() as cur:
             cur.execute("SELECT to_regclass('public.study_group_members');")
-            exists_row = cur.fetchone()
-            if not (exists_row and exists_row[0]):
-                ddl_sql = """
-                    CREATE TABLE IF NOT EXISTS study_group_members (
-                        id SERIAL PRIMARY KEY,
-                        study_group_id INTEGER REFERENCES study_groups(id) ON DELETE CASCADE,
-                        student_id INTEGER REFERENCES students(id) ON DELETE CASCADE,
-                        is_inhal BOOLEAN DEFAULT FALSE,
-                        source_day VARCHAR(30),
-                        target_day VARCHAR(30),
-                        notes TEXT,
-                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                        UNIQUE (study_group_id, student_id)
-                    );
-                """
-                try:
-                    cur.execute(ddl_sql)
-                except Exception as ddl_err:
-                    err_txt = str(ddl_err).lower()
-                    if "pg_type_typname_nsp_index" in err_txt or "already exists" in err_txt:
-                        conn.rollback()
-                        cur.execute("SELECT to_regclass('public.study_group_members');")
-                        recheck = cur.fetchone()
-                        if not (recheck and recheck[0]):
-                            # Jika hanya tertinggal composite type yatim tanpa tabel, bersihkan lalu buat ulang
-                            cur.execute("DROP TYPE IF EXISTS public.study_group_members CASCADE;")
-                            cur.execute(ddl_sql)
-                    else:
-                        raise
+            old_tbl = cur.fetchone()
+            if old_tbl and old_tbl[0]:
+                cur.execute("DROP TABLE IF EXISTS public.study_group_members CASCADE;")
+            cur.execute("DROP TYPE IF EXISTS public.study_group_members CASCADE;")
 
-            _ensure_cascade_fk(cur, "study_group_members", "study_group_id", "study_groups", "fk_sgm_group_cascade")
-            _ensure_cascade_fk(cur, "study_group_members", "student_id", "students", "fk_sgm_student_cascade")
+            cur.execute(
+                """
+                SELECT 1
+                FROM information_schema.columns
+                WHERE table_schema = 'public'
+                  AND table_name = 'study_groups'
+                  AND column_name = 'student_id';
+                """
+            )
+            if not cur.fetchone():
+                cur.execute(
+                    "ALTER TABLE study_groups ADD COLUMN IF NOT EXISTS student_id INTEGER REFERENCES students(id) ON DELETE SET NULL;"
+                )
         conn.commit()
 
 
 def get_study_groups():
-    """Mengambil seluruh kelompok belajar dari study_groups beserta tutor, ruang, jadwal, dan anggotanya."""
+    """Mengambil kelompok belajar dari study_groups beserta program, tutor, ruang, jadwal, dan daftar siswanya."""
     conn = create_new_connection()
     try:
         _ensure_study_group_tables(conn)
@@ -707,31 +693,20 @@ def get_study_groups():
                 sg.program_id,
                 sg.tutor_id,
                 sg.room_id,
+                sg.student_id,
                 COALESCE(p.name, sg.name, '-') AS program_name,
                 COALESCE(p.level, '-') AS program_level,
                 COALESCE(t.name, '-') AS tutor_name,
                 COALESCE(t.specialty, '') AS tutor_specialty,
                 COALESCE(r.name, '-') AS room_name,
-                COALESCE(NULLIF(r.capacity, 0), 5) AS room_capacity
+                COALESCE(NULLIF(r.capacity, 0), 5) AS room_capacity,
+                st.name AS student_name
             FROM study_groups sg
             LEFT JOIN programs p ON sg.program_id = p.id
             LEFT JOIN tutors t ON sg.tutor_id = t.id
             LEFT JOIN rooms r ON sg.room_id = r.id
+            LEFT JOIN students st ON sg.student_id = st.id
             ORDER BY sg.id ASC;
-        """
-        member_query = """
-            SELECT
-                sgm.id AS member_id,
-                sgm.study_group_id,
-                sgm.student_id,
-                st.name AS student_name,
-                COALESCE(sgm.is_inhal, FALSE) AS is_inhal,
-                sgm.source_day,
-                sgm.target_day,
-                sgm.notes
-            FROM study_group_members sgm
-            JOIN students st ON sgm.student_id = st.id
-            ORDER BY sgm.id ASC;
         """
         sched_query = """
             SELECT id AS schedule_id, study_group_id, day, start_time, end_time
@@ -741,32 +716,15 @@ def get_study_groups():
         if PSYCOPG_V3:
             with conn.cursor(row_factory=dict_row) as cur:
                 cur.execute(group_query)
-                groups = list(cur.fetchall())
-                cur.execute(member_query)
-                members = list(cur.fetchall())
+                rows = list(cur.fetchall())
                 cur.execute(sched_query)
                 scheds = list(cur.fetchall())
         else:
             with conn.cursor(cursor_factory=psycopg.extras.RealDictCursor) as cur:
                 cur.execute(group_query)
-                groups = [dict(r) for r in cur.fetchall()]
-                cur.execute(member_query)
-                members = [dict(r) for r in cur.fetchall()]
+                rows = [dict(r) for r in cur.fetchall()]
                 cur.execute(sched_query)
                 scheds = [dict(r) for r in cur.fetchall()]
-
-        members_by_group = {}
-        for m in members:
-            members_by_group.setdefault(m["study_group_id"], []).append({
-                "member_id": int(m["member_id"]),
-                "study_group_id": int(m["study_group_id"]),
-                "student_id": int(m["student_id"]),
-                "student_name": str(m["student_name"]),
-                "is_inhal": bool(m.get("is_inhal")),
-                "source_day": m.get("source_day") or "",
-                "target_day": m.get("target_day") or "",
-                "notes": m.get("notes") or "",
-            })
 
         scheds_by_group = {}
         for s in scheds:
@@ -777,34 +735,72 @@ def get_study_groups():
                 "end_time": str(s["end_time"]),
             })
 
-        result = []
-        for g in groups:
+        grouped = {}
+        ordered_keys = []
+        for g in rows:
             gid = int(g["id"])
-            g_scheds = scheds_by_group.get(gid, [])
-            sched_text = ", ".join(f"{s['day']} {s['start_time']}–{s['end_time']}" for s in g_scheds)
-            cap = int(g.get("room_capacity") or 5)
-            result.append({
-                "id": gid,
-                "name": str(g["name"]),
-                "program_id": g.get("program_id"),
-                "program_name": str(g.get("program_name") or "-"),
-                "program_level": str(g.get("program_level") or "-"),
-                "tutor_id": g.get("tutor_id"),
-                "tutor_name": str(g.get("tutor_name") or "-"),
-                "tutor_specialty": str(g.get("tutor_specialty") or ""),
-                "room_id": g.get("room_id"),
-                "room_name": str(g.get("room_name") or "-"),
-                "capacity": cap if cap > 0 else 5,
-                "members": members_by_group.get(gid, []),
-                "schedules": g_scheds,
-                "schedule_summary": sched_text or "Belum dijadwalkan",
-            })
+            key = (
+                str(g["name"] or "").strip().lower(),
+                g.get("program_id"),
+                g.get("tutor_id"),
+                g.get("room_id"),
+            )
+            if key not in grouped:
+                cap = int(g.get("room_capacity") or 5)
+                grouped[key] = {
+                    "id": gid,
+                    "row_ids": [],
+                    "name": str(g["name"]),
+                    "program_id": g.get("program_id"),
+                    "program_name": str(g.get("program_name") or "-"),
+                    "program_level": str(g.get("program_level") or "-"),
+                    "tutor_id": g.get("tutor_id"),
+                    "tutor_name": str(g.get("tutor_name") or "-"),
+                    "tutor_specialty": str(g.get("tutor_specialty") or ""),
+                    "room_id": g.get("room_id"),
+                    "room_name": str(g.get("room_name") or "-"),
+                    "capacity": cap if cap > 0 else 5,
+                    "members": [],
+                    "schedules": [],
+                    "_seen_students": set(),
+                    "_seen_scheds": set(),
+                }
+                ordered_keys.append(key)
+
+            entry = grouped[key]
+            entry["row_ids"].append(gid)
+
+            if g.get("student_id") is not None and g.get("student_name"):
+                sid = int(g["student_id"])
+                if sid not in entry["_seen_students"]:
+                    entry["_seen_students"].add(sid)
+                    entry["members"].append({
+                        "member_id": gid,
+                        "study_group_id": gid,
+                        "student_id": sid,
+                        "student_name": str(g["student_name"]),
+                    })
+
+            for sc in scheds_by_group.get(gid, []):
+                if sc["schedule_id"] not in entry["_seen_scheds"]:
+                    entry["_seen_scheds"].add(sc["schedule_id"])
+                    entry["schedules"].append(sc)
+
+        result = []
+        for key in ordered_keys:
+            entry = grouped[key]
+            entry.pop("_seen_students", None)
+            entry.pop("_seen_scheds", None)
+            entry["schedule_summary"] = ", ".join(
+                f"{s['day']} {s['start_time']}–{s['end_time']}" for s in entry["schedules"]
+            ) or "Belum dijadwalkan"
+            result.append(entry)
         return result
     finally:
         conn.close()
 
 
-def add_study_group(name, program_id, tutor_id=None, room_id=None):
+def add_study_group(name, program_id, tutor_id=None, room_id=None, student_id=None):
     """Menambahkan kelompok belajar baru ke tabel study_groups di Neon PostgreSQL."""
     clean_name = str(name or "").strip()
     if not clean_name:
@@ -817,8 +813,8 @@ def add_study_group(name, program_id, tutor_id=None, room_id=None):
             _check_tutor_specialty(cur, program_id, tutor_id)
             cur.execute(
                 """
-                INSERT INTO study_groups (name, program_id, tutor_id, room_id)
-                VALUES (%s, %s, %s, %s)
+                INSERT INTO study_groups (name, program_id, tutor_id, room_id, student_id)
+                VALUES (%s, %s, %s, %s, %s)
                 RETURNING id;
                 """,
                 (
@@ -826,6 +822,7 @@ def add_study_group(name, program_id, tutor_id=None, room_id=None):
                     int(program_id) if program_id else None,
                     int(tutor_id) if tutor_id else None,
                     int(room_id) if room_id else None,
+                    int(student_id) if student_id else None,
                 ),
             )
             new_id = cur.fetchone()[0]
@@ -835,17 +832,44 @@ def add_study_group(name, program_id, tutor_id=None, room_id=None):
         conn.close()
 
 
+def _get_group_sibling_rows(cur, group_id):
+    """Mengambil seluruh baris study_groups yang termasuk satu kelompok logis."""
+    cur.execute(
+        "SELECT name, program_id, tutor_id, room_id FROM study_groups WHERE id = %s;",
+        (int(group_id),),
+    )
+    base = cur.fetchone()
+    if not base:
+        return None, []
+    g_name, prog_id, tutor_id, room_id = base
+    cur.execute(
+        """
+        SELECT sg.id, sg.student_id, COALESCE(NULLIF(r.capacity, 0), 5) AS cap
+        FROM study_groups sg
+        LEFT JOIN rooms r ON sg.room_id = r.id
+        WHERE LOWER(TRIM(sg.name)) = LOWER(TRIM(%s))
+          AND sg.program_id IS NOT DISTINCT FROM %s
+          AND sg.tutor_id IS NOT DISTINCT FROM %s
+          AND sg.room_id IS NOT DISTINCT FROM %s
+        ORDER BY sg.id ASC;
+        """,
+        (g_name, prog_id, tutor_id, room_id),
+    )
+    return (g_name, prog_id, tutor_id, room_id), cur.fetchall()
+
+
 def delete_study_group(group_id):
-    """Menghapus kelompok belajar beserta keanggotaan & jadwal terkait di Neon PostgreSQL."""
+    """Menghapus kelompok belajar beserta jadwal terkait di Neon PostgreSQL."""
     if not group_id:
         raise ValueError("ID kelompok belajar wajib diisi.")
     conn = create_new_connection()
     try:
         _ensure_study_group_tables(conn)
         with conn.cursor() as cur:
-            cur.execute("DELETE FROM study_group_members WHERE study_group_id = %s;", (int(group_id),))
-            cur.execute("DELETE FROM schedules WHERE study_group_id = %s;", (int(group_id),))
-            cur.execute("DELETE FROM study_groups WHERE id = %s;", (int(group_id),))
+            _, siblings = _get_group_sibling_rows(cur, int(group_id))
+            target_ids = [r[0] for r in siblings] if siblings else [int(group_id)]
+            cur.execute("DELETE FROM schedules WHERE study_group_id = ANY(%s);", (target_ids,))
+            cur.execute("DELETE FROM study_groups WHERE id = ANY(%s);", (target_ids,))
             deleted = cur.rowcount > 0
         conn.commit()
         return deleted
@@ -854,7 +878,7 @@ def delete_study_group(group_id):
 
 
 def add_study_group_member(group_id, student_id, is_inhal=False, source_day=None, target_day=None, notes=None):
-    """Menambahkan siswa ke kelompok belajar dengan validasi kuota ruang & duplikat."""
+    """Menambahkan student_id ke kelompok belajar pada tabel study_groups dengan validasi kuota & duplikat."""
     if not group_id or not student_id:
         raise ValueError("Kelompok dan siswa wajib dipilih.")
 
@@ -862,61 +886,64 @@ def add_study_group_member(group_id, student_id, is_inhal=False, source_day=None
     try:
         _ensure_study_group_tables(conn)
         with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT sg.name, COALESCE(NULLIF(r.capacity, 0), 5) AS cap
-                FROM study_groups sg
-                LEFT JOIN rooms r ON sg.room_id = r.id
-                WHERE sg.id = %s;
-                """,
-                (int(group_id),),
-            )
-            grow = cur.fetchone()
-            if not grow:
+            base, siblings = _get_group_sibling_rows(cur, int(group_id))
+            if not base:
                 raise ValueError("Kelompok belajar tidak ditemukan.")
-            grp_name, capacity = grow[0], int(grow[1] or 5)
 
-            cur.execute(
-                "SELECT id FROM study_group_members WHERE study_group_id = %s AND student_id = %s;",
-                (int(group_id), int(student_id)),
-            )
-            if cur.fetchone():
+            g_name, prog_id, tutor_id, room_id = base
+            capacity = int(siblings[0][2] or 5)
+
+            if any(r[1] == int(student_id) for r in siblings):
                 raise ValueError("Siswa sudah terdaftar di kelompok ini!")
 
-            cur.execute("SELECT COUNT(*) FROM study_group_members WHERE study_group_id = %s;", (int(group_id),))
-            count = int(cur.fetchone()[0] or 0)
-            if count >= capacity:
+            filled_count = sum(1 for r in siblings if r[1] is not None)
+            if filled_count >= capacity:
                 raise ValueError(
-                    f"Kelompok '{grp_name}' sudah penuh ({count}/{capacity} siswa). Anggota baru tidak dapat ditambahkan!"
+                    f"Kelompok '{g_name}' sudah penuh ({filled_count}/{capacity} siswa). Anggota baru tidak dapat ditambahkan!"
                 )
 
-            cur.execute(
-                """
-                INSERT INTO study_group_members (study_group_id, student_id, is_inhal, source_day, target_day, notes)
-                VALUES (%s, %s, %s, %s, %s, %s)
-                RETURNING id;
-                """,
-                (int(group_id), int(student_id), bool(is_inhal), source_day, target_day, notes),
-            )
-            member_id = cur.fetchone()[0]
+            empty_row = next((r[0] for r in siblings if r[1] is None), None)
+            if empty_row is not None:
+                cur.execute(
+                    "UPDATE study_groups SET student_id = %s WHERE id = %s;",
+                    (int(student_id), empty_row),
+                )
+                row_id = empty_row
+            else:
+                cur.execute(
+                    """
+                    INSERT INTO study_groups (name, program_id, tutor_id, room_id, student_id)
+                    VALUES (%s, %s, %s, %s, %s)
+                    RETURNING id;
+                    """,
+                    (g_name, prog_id, tutor_id, room_id, int(student_id)),
+                )
+                row_id = cur.fetchone()[0]
         conn.commit()
-        return member_id
+        return row_id
     finally:
         conn.close()
 
 
-def remove_study_group_member(member_id):
-    """Mengeluarkan anggota siswa dari kelompok belajar."""
-    if not member_id:
+def remove_study_group_member(member_row_id):
+    """Mengeluarkan siswa dari study_groups (menjaga baris jadwal/kelompok utama tetap utuh)."""
+    if not member_row_id:
         raise ValueError("ID anggota wajib diisi.")
     conn = create_new_connection()
     try:
         _ensure_study_group_tables(conn)
         with conn.cursor() as cur:
-            cur.execute("DELETE FROM study_group_members WHERE id = %s;", (int(member_id),))
-            deleted = cur.rowcount > 0
+            _, siblings = _get_group_sibling_rows(cur, int(member_row_id))
+            cur.execute("SELECT COUNT(*) FROM schedules WHERE study_group_id = %s;", (int(member_row_id),))
+            has_sched = int(cur.fetchone()[0] or 0) > 0
+
+            if has_sched or len(siblings) <= 1:
+                cur.execute("UPDATE study_groups SET student_id = NULL WHERE id = %s;", (int(member_row_id),))
+            else:
+                cur.execute("DELETE FROM study_groups WHERE id = %s;", (int(member_row_id),))
+            updated = cur.rowcount > 0
         conn.commit()
-        return deleted
+        return updated
     finally:
         conn.close()
 
@@ -1647,6 +1674,10 @@ def delete_student(identifier):
                     cur.execute("DELETE FROM payments WHERE bill_id IN (SELECT id FROM bills WHERE student_id = %s);", (s_id,))
                     cur.execute("DELETE FROM bills WHERE student_id = %s;", (s_id,))
 
+                try:
+                    cur.execute("UPDATE study_groups SET student_id = NULL WHERE student_id = %s;", (s_id,))
+                except Exception:
+                    pass
                 try:
                     cur.execute("DELETE FROM attendances WHERE student_id = %s;", (s_id,))
                 except Exception:

@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS study_groups (
     program_id INTEGER REFERENCES programs(id) ON DELETE CASCADE,
     tutor_id INTEGER REFERENCES tutors(id) ON DELETE SET NULL,
     room_id INTEGER REFERENCES rooms(id) ON DELETE SET NULL,
+    student_id INTEGER REFERENCES students(id) ON DELETE SET NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
