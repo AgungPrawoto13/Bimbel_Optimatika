@@ -940,6 +940,23 @@ def get_bills_by_period(period="Oktober 2026"):
     return filtered
 
 
+def _parse_period_ym_and_due(period, due_day=10):
+    """Menghitung kode YYYYMM dan tanggal jatuh tempo (default tanggal 10) sesuai periode tagihan."""
+    today_wib = datetime.now(timezone(timedelta(hours=7))).date()
+    bln_map = {
+        'januari': 1, 'februari': 2, 'maret': 3, 'april': 4,
+        'mei': 5, 'juni': 6, 'juli': 7, 'agustus': 8,
+        'september': 9, 'oktober': 10, 'november': 11, 'desember': 12,
+    }
+    m = re.search(r'(\w+)\s+(\d{4})', str(period or ''))
+    if m:
+        bln_num = bln_map.get(m.group(1).lower())
+        year_num = int(m.group(2))
+        if bln_num:
+            return f"{year_num}{bln_num:02d}", date(year_num, bln_num, due_day)
+    return f"{today_wib.year}{today_wib.month:02d}", date(today_wib.year, today_wib.month, due_day)
+
+
 def publish_bills_for_period(period="Oktober 2026"):
     """
     Menerbitkan tagihan untuk seluruh siswa aktif pada periode tertentu di Neon PostgreSQL.
@@ -1005,18 +1022,7 @@ def publish_bills_for_period(period="Oktober 2026"):
             if not students_data:
                 return get_bills_by_period(period)
 
-            m = re.search(r'(\w+)\s+(\d{4})', str(period))
-            if m:
-                bln_name = m.group(1).lower()
-                year = m.group(2)
-                bln_map = {
-                    'januari': '01', 'februari': '02', 'maret': '03', 'april': '04',
-                    'mei': '05', 'juni': '06', 'juli': '07', 'agustus': '08',
-                    'september': '09', 'oktober': '10', 'november': '11', 'desember': '12',
-                }
-                ym = f"{year}{bln_map.get(bln_name, '10')}"
-            else:
-                ym = datetime.now().strftime('%Y%m')
+            ym, due_dt = _parse_period_ym_and_due(period)
 
             cur.execute(
                 "SELECT invoice_no FROM bills WHERE invoice_no LIKE %s;",
@@ -1028,9 +1034,6 @@ def publish_bills_for_period(period="Oktober 2026"):
                 seq_m = re.search(rf'^TGH-{re.escape(ym)}-(\d+)$', str(inv))
                 if seq_m:
                     max_seq = max(max_seq, int(seq_m.group(1)))
-
-            today_wib = datetime.now(timezone(timedelta(hours=7))).date()
-            due_dt = today_wib + timedelta(days=14)
 
             next_seq = max_seq + 1
             for s_id, s_name, p_name, amt in students_data:
@@ -1566,15 +1569,17 @@ def sync_pembayaran_ke_html():
     stats = summary["stats"]
 
     if not bills:
-        rows_html = '              <tr><td colspan="7" class="text-center py-4 text-muted">Belum ada data tagihan pembayaran di database Neon.</td></tr>\n'
+        rows_html = '              <tr><td colspan="8" class="text-center py-4 text-muted">Belum ada data tagihan pembayaran di database Neon.</td></tr>\n'
     else:
         rows_list = []
         for b in bills:
             safe_name = html_lib.escape(b["student_name"])
+            safe_period = html_lib.escape(b["period"])
             js_name = b["student_name"].replace("\\", "\\\\").replace("'", "\\'")
             btn_label = "Reset Bayar" if b["paid_amount"] > 0 else "Hapus"
             row = f"""              <tr>
                 <td><strong>{safe_name}</strong></td>
+                <td>{safe_period}</td>
                 <td>{html_lib.escape(b["due_date_str"])}</td>
                 <td>{format_rupiah(b["total_amount"])}</td>
                 <td>{format_rupiah(b["paid_amount"])}</td>
@@ -1588,7 +1593,7 @@ def sync_pembayaran_ke_html():
         rows_html = "\n".join(rows_list) + "\n"
 
     options_html = "\n".join(
-        f'                <option value="{b["bill_id"]}" data-sisa="{b["remaining_amount"]}">{html_lib.escape(b["student_name"])} · sisa {format_rupiah(b["remaining_amount"])}</option>'
+        f'                <option value="{b["bill_id"]}" data-sisa="{b["remaining_amount"]}">{html_lib.escape(b["student_name"])} ({html_lib.escape(b["period"])}) · sisa {format_rupiah(b["remaining_amount"])}</option>'
         for b in bills
     )
 

@@ -57,11 +57,11 @@
             <div class="col-12 col-md-5">
               <label for="selectTagihan" class="form-label-custom">Tagihan</label>
               <select class="form-select-custom" id="selectTagihan" onchange="isiSisaOtomatis()">
-                <option value="1" data-sisa="0" selected>Alya Putri · sisa Rp 0</option>
-                <option value="2" data-sisa="150000">Bagas Pratama · sisa Rp 150.000</option>
-                <option value="3" data-sisa="450000">Citra Maharani · sisa Rp 450.000</option>
-                <option value="4" data-sisa="300000">Dimas Aditya · sisa Rp 300.000</option>
-                <option value="5" data-sisa="150000">Eka Lestari · sisa Rp 150.000</option>
+                <option value="1" data-sisa="0" selected>Alya Putri (Oktober 2026) · sisa Rp 0</option>
+                <option value="2" data-sisa="150000">Bagas Pratama (Oktober 2026) · sisa Rp 150.000</option>
+                <option value="3" data-sisa="450000">Citra Maharani (November 2026) · sisa Rp 450.000</option>
+                <option value="4" data-sisa="300000">Dimas Aditya (Oktober 2026) · sisa Rp 300.000</option>
+                <option value="5" data-sisa="150000">Eka Lestari (November 2026) · sisa Rp 150.000</option>
               </select>
             </div>
             <div class="col-12 col-md-4">
@@ -108,6 +108,7 @@
             <thead>
               <tr>
                 <th>SISWA</th>
+                <th>PERIODE</th>
                 <th>JATUH TEMPO</th>
                 <th>TAGIHAN</th>
                 <th>DIBAYAR</th>
@@ -120,6 +121,7 @@
               <!-- DATA_PEMBAYARAN_START -->
               <tr>
                 <td><strong>Alya Putri</strong></td>
+                <td>Oktober 2026</td>
                 <td>10/10/2026</td>
                 <td>Rp 200.000</td>
                 <td>Rp 200.000</td>
@@ -131,6 +133,7 @@
               </tr>
               <tr>
                 <td><strong>Bagas Pratama</strong></td>
+                <td>Oktober 2026</td>
                 <td>10/10/2026</td>
                 <td>Rp 300.000</td>
                 <td>Rp 150.000</td>
@@ -142,6 +145,7 @@
               </tr>
               <tr>
                 <td><strong>Citra Maharani</strong></td>
+                <td>November 2026</td>
                 <td>10/11/2026</td>
                 <td>Rp 450.000</td>
                 <td>Rp 0</td>
@@ -153,6 +157,7 @@
               </tr>
               <tr>
                 <td><strong>Dimas Aditya</strong></td>
+                <td>Oktober 2026</td>
                 <td>10/10/2026</td>
                 <td>Rp 300.000</td>
                 <td>Rp 0</td>
@@ -164,6 +169,7 @@
               </tr>
               <tr>
                 <td><strong>Eka Lestari</strong></td>
+                <td>November 2026</td>
                 <td>10/11/2026</td>
                 <td>Rp 250.000</td>
                 <td>Rp 100.000</td>
@@ -240,13 +246,13 @@
       const sel = document.getElementById('selectTagihan');
       const prevVal = sel.value;
       sel.innerHTML = bills.map(b =>
-        `<option value="${Number(b.bill_id)}" data-sisa="${Number(b.remaining_amount)}">${escapeHtml(b.student_name)} · sisa ${formatRupiah(b.remaining_amount)}</option>`
+        `<option value="${Number(b.bill_id)}" data-sisa="${Number(b.remaining_amount)}">${escapeHtml(b.student_name)} (${escapeHtml(b.period || 'Oktober 2026')}) · sisa ${formatRupiah(b.remaining_amount)}</option>`
       ).join('') || '<option value="">Belum ada tagihan</option>';
       if (prevVal) sel.value = prevVal;
 
       const tbody = document.getElementById('pembayaranListBody');
       if (bills.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted">Belum ada data tagihan pembayaran di database Neon.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="8" class="text-center py-4 text-muted">Belum ada data tagihan pembayaran di database Neon.</td></tr>';
         return;
       }
 
@@ -256,6 +262,7 @@
         return `
           <tr>
             <td><strong>${escapeHtml(b.student_name)}</strong></td>
+            <td>${escapeHtml(b.period || 'Oktober 2026')}</td>
             <td>${escapeHtml(b.due_date_str)}</td>
             <td>${formatRupiah(b.total_amount)}</td>
             <td>${formatRupiah(b.paid_amount)}</td>
