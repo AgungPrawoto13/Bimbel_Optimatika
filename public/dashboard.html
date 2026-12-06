@@ -19,6 +19,7 @@
     <main class="main-wrapper flex-grow-1">
       
       <!-- WELCOME BANNER UTAMA -->
+      <!-- WELCOME_BANNER_START -->
       <div class="welcome-banner">
         <div class="row align-items-center g-3">
           <div class="col-lg-8">
@@ -47,9 +48,9 @@
               <strong id="liveTimeText">17:00:00 WIB</strong>
             </div>
             <div class="d-flex flex-wrap gap-2 justify-content-lg-end">
-              <a href="siswa.html" class="btn btn-light btn-sm fw-semibold rounded-3 px-3 shadow-sm text-primary">
+              <button type="button" class="btn btn-light btn-sm fw-semibold rounded-3 px-3 shadow-sm text-primary" onclick="bukaModalSiswaBaru()">
                 <i class="bi bi-person-plus-fill me-1"></i> + Siswa Baru
-              </a>
+              </button>
               <button type="button" class="btn btn-primary btn-sm fw-semibold rounded-3 px-3 shadow-sm border border-light border-opacity-25" onclick="bukaModalTugas()">
                 <i class="bi bi-journal-plus me-1"></i> + Beri Tugas
               </button>
@@ -57,8 +58,10 @@
           </div>
         </div>
       </div>
+      <!-- WELCOME_BANNER_END -->
 
       <!-- ROW 1: 4 KARTU METRIK UTAMA (KPI CARDS) -->
+      <!-- ROW_KPI_START -->
       <div class="row g-3 mb-4">
         
         <!-- KPI 1: PENGELOLAAN DATA SISWA -->
@@ -71,15 +74,19 @@
                   <i class="bi bi-people-fill"></i>
                 </div>
               </div>
-              <div class="kpi-value" id="kpiSiswaCount">4 Siswa</div>
-              <div class="kpi-subtitle mb-3">
-                <span class="badge-tag-pill" style="background:#e6f0ff; color:#1e50bb;">2 SD</span>
-                <span class="badge-tag-pill" style="background:#ebf4ff; color:#3182ce;">1 SMP</span>
-                <span class="badge-tag-pill" style="background:#e6f6ff; color:#0284c7;">1 SMA</span>
+              <!-- KPI_SISWA_START -->
+              <div class="kpi-value" id="kpiSiswaCount">0 Siswa</div>
+              <div class="kpi-subtitle mb-3" id="kpiSiswaBadges">
+                <span class="badge-tag-pill" style="background:#e6f0ff; color:#1e50bb;">0 SD</span>
+                <span class="badge-tag-pill" style="background:#ebf4ff; color:#3182ce;">0 SMP</span>
+                <span class="badge-tag-pill" style="background:#e6f6ff; color:#0284c7;">0 SMA</span>
               </div>
+              <!-- KPI_SISWA_END -->
             </div>
             <div class="pt-2 border-top d-flex justify-content-between align-items-center" style="font-size: 12px;">
-              <span class="text-muted">Status: 100% Aktif</span>
+              <!-- KPI_SISWA_STATUS_START -->
+              <span class="text-muted" id="kpiSiswaStatus">Status: 0% Aktif</span>
+              <!-- KPI_SISWA_STATUS_END -->
               <a href="siswa.html" class="text-decoration-none fw-semibold" style="color: #1e50bb;">Kelola Data &rarr;</a>
             </div>
           </div>
@@ -142,21 +149,26 @@
                   <i class="bi bi-wallet2"></i>
                 </div>
               </div>
-              <div class="kpi-value" id="kpiTotalBayar">Rp 350.000</div>
-              <div class="kpi-subtitle mb-3">
-                <span class="badge-tag-pill" style="background:#eaf7ee; color:#137333;">1 Lunas</span>
-                <span class="badge-tag-pill" style="background:#fef7e0; color:#92400e;">2 Belum</span>
-                <span class="badge-tag-pill" style="background:#fce8e6; color:#c5221f;">1 Menunggak</span>
+              <!-- KPI_PEMBAYARAN_START -->
+              <div class="kpi-value" id="kpiTotalBayar">Rp 0</div>
+              <div class="kpi-subtitle mb-3" id="kpiBayarBadges">
+                <span class="badge-tag-pill" style="background:#eaf7ee; color:#137333;">0 Lunas</span>
+                <span class="badge-tag-pill" style="background:#fef7e0; color:#92400e;">0 Belum</span>
+                <span class="badge-tag-pill" style="background:#fce8e6; color:#c5221f;">0 Menunggak</span>
               </div>
+              <!-- KPI_PEMBAYARAN_END -->
             </div>
             <div class="pt-2 border-top d-flex justify-content-between align-items-center" style="font-size: 12px;">
-              <span class="text-muted">Total Tagihan: Rp 1,65 Jt</span>
+              <!-- KPI_PEMBAYARAN_TOTAL_START -->
+              <span class="text-muted" id="kpiTotalTagihan">Total Tagihan: Rp 0</span>
+              <!-- KPI_PEMBAYARAN_TOTAL_END -->
               <a href="pembayaran.html" class="text-decoration-none fw-semibold" style="color: #d97706;">Kas Masuk &rarr;</a>
             </div>
           </div>
         </div>
 
       </div>
+      <!-- ROW_KPI_END -->
 
       <!-- ROW 2: DUA KOLOM (JADWAL HARI INI + WIDGET PRESENSI SISWA CEPAT) -->
       <div class="row g-4 mb-4" id="sectionJadwalPresensi">
@@ -169,8 +181,17 @@
                 <div class="card-heading mb-1">Jadwal & Sesi Belajar Hari Ini</div>
                 <p class="page-subtitle mb-0">Sesi kelas bimbingan yang terdaftar untuk hari ini.</p>
               </div>
-              <span class="badge text-bg-light border px-3 py-2 rounded-pill fw-semibold text-dark">
-                <i class="bi bi-calendar-event me-1 text-primary"></i> <span id="currentDayBadge">Senin</span>
+              <span class="badge text-bg-light border px-3 py-2 rounded-pill fw-semibold text-dark d-inline-flex align-items-center gap-1">
+                <i class="bi bi-calendar-event text-primary"></i>
+                <select id="selectHariJadwal" class="border-0 bg-transparent fw-semibold text-dark" style="outline: none; cursor: pointer;" onchange="renderJadwalByDay(this.value)">
+                  <option value="Senin" selected>Senin</option>
+                  <option value="Selasa">Selasa</option>
+                  <option value="Rabu">Rabu</option>
+                  <option value="Kamis">Kamis</option>
+                  <option value="Jumat">Jumat</option>
+                  <option value="Sabtu">Sabtu</option>
+                  <option value="Minggu">Minggu</option>
+                </select>
               </span>
             </div>
 
@@ -186,85 +207,11 @@
                   </tr>
                 </thead>
                 <tbody id="listJadwalHariIni">
-                  <!-- Sesi 1: Matematika SMP 1 -->
+                  <!-- DATA_JADWAL_HARI_INI_START -->
                   <tr>
-                    <td>
-                      <div class="fw-bold text-dark">Matematika SMP 1</div>
-                      <div class="small text-muted"><i class="bi bi-clock me-1"></i>15:30 - 17:00</div>
-                    </td>
-                    <td>
-                      <span class="badge-level badge-smp">SMP</span>
-                      <div class="small text-muted mt-1">Matematika SMP</div>
-                    </td>
-                    <td>
-                      <div class="fw-semibold">Kak Budi Santoso</div>
-                      <span class="badge-room mt-1"><i class="bi bi-geo-alt"></i> Ruang Alpha (Lt. 1)</span>
-                    </td>
-                    <td class="text-end">
-                      <span class="session-live-indicator">
-                        <span class="status-dot-pulse"></span> Berlangsung
-                      </span>
-                    </td>
+                    <td colspan="4" class="text-center py-4 text-muted">Memuat jadwal belajar dari database Neon...</td>
                   </tr>
-
-                  <!-- Sesi 2: Calistung 1 -->
-                  <tr>
-                    <td>
-                      <div class="fw-bold text-dark">Calistung 1</div>
-                      <div class="small text-muted"><i class="bi bi-clock me-1"></i>15:30 - 17:00</div>
-                    </td>
-                    <td>
-                      <span class="badge-level">SD</span>
-                      <div class="small text-muted mt-1">Calistung</div>
-                    </td>
-                    <td>
-                      <div class="fw-semibold">Kak Budi Santoso</div>
-                      <span class="badge-room mt-1"><i class="bi bi-geo-alt"></i> Ruang Beta (Lt. 1)</span>
-                    </td>
-                    <td class="text-end">
-                      <span class="session-live-indicator">
-                        <span class="status-dot-pulse"></span> Berlangsung
-                      </span>
-                    </td>
-                  </tr>
-
-                  <!-- Sesi 3: IPA Terpadu 1 -->
-                  <tr>
-                    <td>
-                      <div class="fw-bold text-dark">IPA Terpadu 1</div>
-                      <div class="small text-muted"><i class="bi bi-clock me-1"></i>17:15 - 18:45</div>
-                    </td>
-                    <td>
-                      <span class="badge-level badge-smp">SMP</span>
-                      <div class="small text-muted mt-1">IPA Terpadu</div>
-                    </td>
-                    <td>
-                      <div class="fw-semibold">Kak Siti Aminah</div>
-                      <span class="badge-room mt-1"><i class="bi bi-geo-alt"></i> Ruang Alpha (Lt. 1)</span>
-                    </td>
-                    <td class="text-end">
-                      <span class="badge-status badge-status-belum">Akan Datang</span>
-                    </td>
-                  </tr>
-
-                  <!-- Sesi 4: Persiapan UTBK 1 -->
-                  <tr>
-                    <td>
-                      <div class="fw-bold text-dark">Persiapan UTBK 1</div>
-                      <div class="small text-muted"><i class="bi bi-clock me-1"></i>19:00 - 20:30</div>
-                    </td>
-                    <td>
-                      <span class="badge-level badge-sma">SMA</span>
-                      <div class="small text-muted mt-1">Persiapan UTBK</div>
-                    </td>
-                    <td>
-                      <div class="fw-semibold">Kak Rizky Pratama</div>
-                      <span class="badge-room mt-1"><i class="bi bi-geo-alt"></i> Ruang Gamma (Lt. 2)</span>
-                    </td>
-                    <td class="text-end">
-                      <span class="badge-status badge-status-nonaktif">Malam Ini</span>
-                    </td>
-                  </tr>
+                  <!-- DATA_JADWAL_HARI_INI_END -->
                 </tbody>
               </table>
             </div>
@@ -907,6 +854,51 @@
     </div>
   </div>
 
+  <!-- ========================================================
+       MODAL 3: TAMBAH SISWA BARU (POP-UP DARI TOMBOL + SISWA BARU)
+  ======================================================== -->
+  <div class="modal fade" id="modalSiswaBaru" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+      <div class="modal-content rounded-4 border-0 shadow">
+        <div class="modal-header border-bottom-0 pb-0">
+          <h5 class="modal-title fw-bold" style="font-size: 18px; color: #121826;">Tambah siswa baru</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body py-4">
+          <form id="formSiswaBaruDash" onsubmit="event.preventDefault(); handleSimpanSiswaBaru();">
+            <div class="row g-3 align-items-end">
+              <div class="col-12 col-md-4">
+                <label for="dashInputNamaSiswa" class="form-label-custom">Nama siswa</label>
+                <input type="text" class="form-control-custom" id="dashInputNamaSiswa" placeholder="contoh: Alya Putri" required>
+              </div>
+              <div class="col-12 col-md-2">
+                <label for="dashSelectJenjangSiswa" class="form-label-custom">Jenjang</label>
+                <select class="form-select-custom" id="dashSelectJenjangSiswa">
+                  <option value="SD" selected>SD</option>
+                  <option value="SMP">SMP</option>
+                  <option value="SMA">SMA</option>
+                </select>
+              </div>
+              <div class="col-12 col-md-3">
+                <label for="dashInputWaliSiswa" class="form-label-custom">Nama orang tua/wali</label>
+                <input type="text" class="form-control-custom" id="dashInputWaliSiswa" placeholder="contoh: Ibu Ratna" required>
+              </div>
+              <div class="col-12 col-md-3">
+                <label for="dashInputTelpWali" class="form-label-custom">No. telepon wali</label>
+                <input type="text" class="form-control-custom" id="dashInputTelpWali" placeholder="08..." required>
+              </div>
+            </div>
+            <div id="alertSiswaBaruDash" class="alert d-none rounded-3 py-2 px-3 small mt-3 mb-0" role="alert"></div>
+            <div class="d-flex gap-2 justify-content-end mt-4">
+              <button type="button" class="btn btn-light rounded-3 px-3 fw-semibold text-muted" data-bs-dismiss="modal">Batal</button>
+              <button type="submit" class="btn-primary-custom" id="btnSimpanSiswaBaruDash" style="padding: 0 24px;">Simpan</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Bootstrap 5 JS -->
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 
@@ -935,8 +927,96 @@
     setInterval(updateClock, 1000);
     updateClock();
 
+    <!-- DATA_JADWAL_JSON_START -->
+    window.__DASHBOARD_TODAY__ = null;
+    window.__DASHBOARD_SCHEDULES__ = null;
+    <!-- DATA_JADWAL_JSON_END -->
+
+    function escapeDashboardHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function getLevelBadgeClass(levelStr) {
+      const lvl = String(levelStr || '').toUpperCase();
+      if (lvl.includes('PRA')) return 'badge-level badge-pra';
+      if (lvl.includes('SMP')) return 'badge-level badge-smp';
+      if (lvl.includes('SMA')) return 'badge-level badge-sma';
+      return 'badge-level badge-sd';
+    }
+
+    function renderJadwalByDay(dayName) {
+      const tbody = document.getElementById('listJadwalHariIni');
+      if (!tbody || !Array.isArray(window.__DASHBOARD_SCHEDULES__)) return;
+      const target = String(dayName || '').trim().toLowerCase();
+      const filtered = window.__DASHBOARD_SCHEDULES__.filter(
+        s => String(s.day || '').trim().toLowerCase() === target
+      );
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="4" class="text-center py-4 text-muted">Belum ada jadwal sesi belajar untuk hari ${escapeDashboardHtml(dayName)}.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = filtered.map(s => {
+        const gName = escapeDashboardHtml(s.group_name || s.program_name || '-');
+        const startT = escapeDashboardHtml(s.start_time || '-');
+        const endT = escapeDashboardHtml(s.end_time || '-');
+        const lvlRaw = String(s.program_level || '-').trim() || '-';
+        const lvlClass = getLevelBadgeClass(lvlRaw);
+        const progName = escapeDashboardHtml(s.program_name || '-');
+        const tutorName = escapeDashboardHtml(s.tutor_name || '-');
+        const roomName = escapeDashboardHtml(s.room_name || '-');
+        const kind = s.status_kind || 'scheduled';
+        const stLabel = escapeDashboardHtml(s.session_status || 'Terjadwal');
+        let statusHtml = `<span class="badge-status badge-status-nonaktif">${stLabel}</span>`;
+        if (kind === 'ongoing') {
+          statusHtml = `<span class="session-live-indicator"><span class="status-dot-pulse"></span> ${stLabel}</span>`;
+        } else if (kind === 'done') {
+          statusHtml = `<span class="badge-status badge-status-lunas">${stLabel}</span>`;
+        } else if (kind === 'upcoming') {
+          statusHtml = `<span class="badge-status badge-status-belum">${stLabel}</span>`;
+        }
+        return `
+          <tr>
+            <td>
+              <div class="fw-bold text-dark">${gName}</div>
+              <div class="small text-muted"><i class="bi bi-clock me-1"></i>${startT} - ${endT}</div>
+            </td>
+            <td>
+              <span class="${lvlClass}">${escapeDashboardHtml(lvlRaw)}</span>
+              <div class="small text-muted mt-1">${progName}</div>
+            </td>
+            <td>
+              <div class="fw-semibold">${tutorName}</div>
+              <span class="badge-room mt-1"><i class="bi bi-geo-alt"></i> ${roomName}</span>
+            </td>
+            <td class="text-end">${statusHtml}</td>
+          </tr>`;
+      }).join('');
+    }
+
     // 3. Muat Data Statistik dari Backend REST API
     async function fetchDashboardStats() {
+      if (!Array.isArray(window.__DASHBOARD_SCHEDULES__)) {
+        try {
+          const resSched = await fetch('/api/dashboard/schedules');
+          if (resSched.ok) {
+            const schedJson = await resSched.json();
+            if (schedJson.success && Array.isArray(schedJson.schedules)) {
+              window.__DASHBOARD_TODAY__ = schedJson.today;
+              window.__DASHBOARD_SCHEDULES__ = schedJson.schedules;
+              const sel = document.getElementById('selectHariJadwal');
+              if (sel && schedJson.today) {
+                sel.value = schedJson.today;
+                renderJadwalByDay(schedJson.today);
+              }
+            }
+          }
+        } catch (err) {}
+      }
       try {
         const res = await fetch('/api/dashboard/stats');
         if (res.ok) {
@@ -946,11 +1026,28 @@
             if (d.students_count !== undefined) {
               document.getElementById('kpiSiswaCount').textContent = `${d.students_count} Siswa`;
             }
+            if (d.sd_count !== undefined && document.getElementById('kpiSiswaBadges')) {
+              const praBadge = d.pra_count > 0
+                ? `<span class="badge-tag-pill" style="background:#f3e8ff; color:#7e22ce;">${d.pra_count} PRA</span> `
+                : '';
+              document.getElementById('kpiSiswaBadges').innerHTML = `${praBadge}<span class="badge-tag-pill" style="background:#e6f0ff; color:#1e50bb;">${d.sd_count} SD</span> <span class="badge-tag-pill" style="background:#ebf4ff; color:#3182ce;">${d.smp_count} SMP</span> <span class="badge-tag-pill" style="background:#e6f6ff; color:#0284c7;">${d.sma_count} SMA</span>`;
+            }
+            if (d.active_pct !== undefined && document.getElementById('kpiSiswaStatus')) {
+              document.getElementById('kpiSiswaStatus').textContent = `Status: ${d.active_pct}% Aktif`;
+            }
             if (d.assignments_count !== undefined) {
               document.getElementById('kpiTugasCount').textContent = `${d.assignments_count} Tugas Aktif`;
             }
-            if (d.total_masuk !== undefined && d.total_masuk > 0) {
+            if (d.total_masuk_str && document.getElementById('kpiTotalBayar')) {
+              document.getElementById('kpiTotalBayar').textContent = d.total_masuk_str;
+            } else if (d.total_masuk !== undefined) {
               document.getElementById('kpiTotalBayar').textContent = `Rp ${Number(d.total_masuk).toLocaleString('id-ID')}`;
+            }
+            if (d.lunas !== undefined && document.getElementById('kpiBayarBadges')) {
+              document.getElementById('kpiBayarBadges').innerHTML = `<span class="badge-tag-pill" style="background:#eaf7ee; color:#137333;">${d.lunas} Lunas</span> <span class="badge-tag-pill" style="background:#fef7e0; color:#92400e;">${d.belum ?? 0} Belum</span> <span class="badge-tag-pill" style="background:#fce8e6; color:#c5221f;">${d.menunggak ?? 0} Menunggak</span>`;
+            }
+            if (d.total_tagihan_str && document.getElementById('kpiTotalTagihan')) {
+              document.getElementById('kpiTotalTagihan').textContent = `Total Tagihan: ${d.total_tagihan_str}`;
             }
           }
         }
@@ -1061,6 +1158,59 @@
 
     function focusPresensi() {
       document.getElementById('attendanceWidgetArea').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function bukaModalSiswaBaru() {
+      const alertBox = document.getElementById('alertSiswaBaruDash');
+      if (alertBox) alertBox.classList.add('d-none');
+      const modal = new bootstrap.Modal(document.getElementById('modalSiswaBaru'));
+      modal.show();
+    }
+
+    function handleSimpanSiswaBaru() {
+      const nama = document.getElementById('dashInputNamaSiswa').value.trim();
+      const jenjang = document.getElementById('dashSelectJenjangSiswa').value;
+      const wali = document.getElementById('dashInputWaliSiswa').value.trim();
+      const telp = document.getElementById('dashInputTelpWali').value.trim();
+      const alertBox = document.getElementById('alertSiswaBaruDash');
+      const btn = document.getElementById('btnSimpanSiswaBaruDash');
+
+      if (!nama || !wali || !telp) {
+        alertBox.className = 'alert alert-warning rounded-3 py-2 px-3 small mt-3 mb-0';
+        alertBox.textContent = 'Nama siswa, jenjang, nama orang tua/wali, dan no. telepon wajib diisi.';
+        alertBox.classList.remove('d-none');
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = 'Menyimpan...';
+
+      const qs = new URLSearchParams({ name: nama, level: jenjang, guardian_name: wali, phone: telp });
+      fetch(`/api/siswa/tambah?${qs.toString()}`)
+        .then(r => r.json())
+        .then(res => {
+          btn.disabled = false;
+          btn.textContent = 'Simpan';
+          if (res.success) {
+            document.getElementById('formSiswaBaruDash').reset();
+            const modalEl = document.getElementById('modalSiswaBaru');
+            const modalInstance = bootstrap.Modal.getInstance(modalEl);
+            if (modalInstance) modalInstance.hide();
+            fetchDashboardStats();
+            alert(`Siswa "${nama}" berhasil ditambahkan!`);
+          } else {
+            alertBox.className = 'alert alert-danger rounded-3 py-2 px-3 small mt-3 mb-0';
+            alertBox.textContent = res.error || 'Gagal menambahkan siswa.';
+            alertBox.classList.remove('d-none');
+          }
+        })
+        .catch(err => {
+          btn.disabled = false;
+          btn.textContent = 'Simpan';
+          alertBox.className = 'alert alert-danger rounded-3 py-2 px-3 small mt-3 mb-0';
+          alertBox.textContent = `Gagal menghubungi server: ${err.message}`;
+          alertBox.classList.remove('d-none');
+        });
     }
 
     // 6. Modal Beri Tugas Baru

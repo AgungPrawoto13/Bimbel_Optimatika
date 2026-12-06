@@ -33,6 +33,7 @@ JADWAL_HTML_FILE = os.path.join(PUBLIC_DIR, 'jadwal.html')
 PEMBAYARAN_HTML_FILE = os.path.join(PUBLIC_DIR, 'pembayaran.html')
 TAGIHAN_HTML_FILE = os.path.join(PUBLIC_DIR, 'tagihan.html')
 SISWA_HTML_FILE = os.path.join(PUBLIC_DIR, 'siswa.html')
+DASHBOARD_HTML_FILE = os.path.join(PUBLIC_DIR, 'dashboard.html')
 
 
 # =============================================================================
@@ -345,7 +346,8 @@ def _fetch_schedules(room_id=None):
             COALESCE(r.name, '-') AS room_name,
             COALESCE(t.name, '-') AS tutor_name,
             COALESCE(t.specialty, p.name, '-') AS subject_name,
-            COALESCE(p.name, sg.name, '-') AS program_name
+            COALESCE(p.name, sg.name, '-') AS program_name,
+            COALESCE(p.level, '-') AS program_level
         FROM schedules s
         JOIN study_groups sg ON s.study_group_id = sg.id
         LEFT JOIN rooms r ON sg.room_id = r.id
@@ -404,6 +406,343 @@ def get_room_schedules(room_id):
 def get_all_schedules():
     """Mengambil seluruh jadwal belajar lintas ruang dari Neon PostgreSQL."""
     return _fetch_schedules(room_id=None)
+
+
+def _compute_session_status(day_str, start_str, end_str, now_wib=None):
+    """Menentukan status sesi belajar ('Berlangsung', 'Selesai', 'Malam Ini', 'Akan Datang', atau 'Terjadwal')."""
+    if now_wib is None:
+        now_wib = datetime.now(timezone(timedelta(hours=7)))
+    hari_ini = HARI_ID.get(now_wib.weekday(), "")
+    jam_sekarang = now_wib.strftime("%H:%M")
+    d_clean = str(day_str or "").strip()
+    s_clean = str(start_str or "").strip()
+    e_clean = str(end_str or "").strip()
+
+    if d_clean.lower() == hari_ini.lower() and s_clean and e_clean:
+        if s_clean <= jam_sekarang <= e_clean:
+            return "Berlangsung", "ongoing"
+        if jam_sekarang > e_clean:
+            return "Selesai", "done"
+        if s_clean >= "18:00":
+            return "Malam Ini", "evening"
+        return "Akan Datang", "upcoming"
+    return "Terjadwal", "scheduled"
+
+
+def _schedule_dedup_key(row):
+    """Kunci unik gabungan schedules & study_groups untuk menyingkirkan duplikat baris study_groups."""
+    norm = lambda v: re.sub(r"\s+", " ", str(v or "").strip().lower())
+    return (
+        norm(row.get("group_name")),
+        row.get("program_id"),
+        row.get("tutor_id"),
+        row.get("room_id"),
+        norm(row.get("day")),
+        str(row.get("start_time") or "").strip(),
+        str(row.get("end_time") or "").strip(),
+    )
+
+
+def get_dashboard_schedules(day_name=None, now_wib=None):
+    """Mengambil sesi jadwal unik dari tabel schedules + study_groups untuk dashboard."""
+    if now_wib is None:
+        now_wib = datetime.now(timezone(timedelta(hours=7)))
+    hari_ini = HARI_ID.get(now_wib.weekday(), "Senin")
+    rows = _fetch_schedules(room_id=None)
+
+    seen = set()
+    unique_rows = []
+    for r in rows:
+        key = _schedule_dedup_key(r)
+        if key in seen:
+            continue
+        seen.add(key)
+
+        if day_name and str(r.get("day") or "").strip().lower() != str(day_name).strip().lower():
+            continue
+
+        status_label, status_kind = _compute_session_status(
+            r.get("day"), r.get("start_time"), r.get("end_time"), now_wib=now_wib
+        )
+        item = dict(r)
+        item["session_status"] = status_label
+        item["status_kind"] = status_kind
+        unique_rows.append(item)
+
+    return {"today": hari_ini, "schedules": unique_rows}
+
+
+def _level_badge_class(level_str):
+    """Memetakan label jenjang program ke kelas badge CSS dashboard."""
+    lvl = str(level_str or "").strip().upper()
+    if "PRA" in lvl:
+        return "badge-level badge-pra"
+    if "SMP" in lvl:
+        return "badge-level badge-smp"
+    if "SMA" in lvl:
+        return "badge-level badge-sma"
+    return "badge-level badge-sd"
+
+
+def build_dashboard_jadwal_rows_html(schedules, selected_day):
+    """Membangun baris <tr> untuk tabel Jadwal & Sesi Belajar Hari Ini di dashboard.html."""
+    filtered = [
+        s for s in (schedules or [])
+        if str(s.get("day") or "").strip().lower() == str(selected_day or "").strip().lower()
+    ]
+    if not filtered:
+        safe_day = html_lib.escape(str(selected_day or "Hari Ini"))
+        return (
+            f'                  <tr><td colspan="4" class="text-center py-4 text-muted">'
+            f'Belum ada jadwal sesi belajar untuk hari {safe_day}.</td></tr>\n'
+        )
+
+    rows_html = []
+    for s in filtered:
+        group_name = html_lib.escape(str(s.get("group_name") or s.get("program_name") or "-"))
+        start_time = html_lib.escape(str(s.get("start_time") or "-"))
+        end_time = html_lib.escape(str(s.get("end_time") or "-"))
+        level_raw = str(s.get("program_level") or "-").strip() or "-"
+        level_badge = _level_badge_class(level_raw)
+        safe_level = html_lib.escape(level_raw)
+        prog_name = html_lib.escape(str(s.get("program_name") or "-"))
+        tutor_name = html_lib.escape(str(s.get("tutor_name") or "-"))
+        room_name = html_lib.escape(str(s.get("room_name") or "-"))
+
+        kind = s.get("status_kind") or "scheduled"
+        status_label = html_lib.escape(str(s.get("session_status") or "Terjadwal"))
+        if kind == "ongoing":
+            status_html = (
+                f'<span class="session-live-indicator">'
+                f'<span class="status-dot-pulse"></span> {status_label}</span>'
+            )
+        elif kind == "done":
+            status_html = f'<span class="badge-status badge-status-lunas">{status_label}</span>'
+        elif kind == "upcoming":
+            status_html = f'<span class="badge-status badge-status-belum">{status_label}</span>'
+        else:
+            status_html = f'<span class="badge-status badge-status-nonaktif">{status_label}</span>'
+
+        rows_html.append(
+            f"""                  <tr>
+                    <td>
+                      <div class="fw-bold text-dark">{group_name}</div>
+                      <div class="small text-muted"><i class="bi bi-clock me-1"></i>{start_time} - {end_time}</div>
+                    </td>
+                    <td>
+                      <span class="{level_badge}">{safe_level}</span>
+                      <div class="small text-muted mt-1">{prog_name}</div>
+                    </td>
+                    <td>
+                      <div class="fw-semibold">{tutor_name}</div>
+                      <span class="badge-room mt-1"><i class="bi bi-geo-alt"></i> {room_name}</span>
+                    </td>
+                    <td class="text-end">
+                      {status_html}
+                    </td>
+                  </tr>"""
+        )
+    return "\n".join(rows_html) + "\n"
+
+
+def inject_dashboard_jadwal_html(raw_html, payload=None):
+    """Menyisipkan data jadwal unik dari schedules + study_groups ke markup dashboard.html."""
+    if payload is None:
+        payload = get_dashboard_schedules()
+    hari_ini = payload.get("today") or "Senin"
+    all_scheds = payload.get("schedules") or []
+    rows_html = build_dashboard_jadwal_rows_html(all_scheds, hari_ini)
+
+    start_tag = "<!-- DATA_JADWAL_HARI_INI_START -->"
+    end_tag = "<!-- DATA_JADWAL_HARI_INI_END -->"
+    if start_tag in raw_html and end_tag in raw_html:
+        before = raw_html.split(start_tag, 1)[0]
+        after = raw_html.split(end_tag, 1)[1]
+        raw_html = f"{before}{start_tag}\n{rows_html}                {end_tag}{after}"
+
+    for day_opt in ("Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"):
+        sel_attr = " selected" if day_opt.lower() == hari_ini.lower() else ""
+        raw_html = re.sub(
+            rf'<option value="{day_opt}"(?:\s+selected)?>',
+            f'<option value="{day_opt}"{sel_attr}>',
+            raw_html,
+        )
+
+    json_start = "<!-- DATA_JADWAL_JSON_START -->"
+    json_end = "<!-- DATA_JADWAL_JSON_END -->"
+    if json_start in raw_html and json_end in raw_html:
+        safe_sched_json = json.dumps(all_scheds).replace("</", "<\\/")
+        safe_today_json = json.dumps(hari_ini)
+        payload_block = (
+            f"{json_start}\n"
+            f"    window.__DASHBOARD_TODAY__ = {safe_today_json};\n"
+            f"    window.__DASHBOARD_SCHEDULES__ = {safe_sched_json};\n"
+            f"    {json_end}"
+        )
+        before_j = raw_html.split(json_start, 1)[0]
+        after_j = raw_html.split(json_end, 1)[1]
+        raw_html = f"{before_j}{payload_block}{after_j}"
+
+    return raw_html
+
+
+def get_dashboard_student_stats(students=None):
+    """Menghitung total siswa, sebaran jenjang (SD/SMP/SMA/PRA), dan persentase aktif dari tabel students."""
+    if students is None:
+        students = get_students()
+    total = len(students)
+    sd_cnt = 0
+    smp_cnt = 0
+    sma_cnt = 0
+    pra_cnt = 0
+    aktif_cnt = 0
+    for st_row in students:
+        lvl = str(st_row.get("level") or "").upper()
+        if "SMP" in lvl:
+            smp_cnt += 1
+        elif "SMA" in lvl:
+            sma_cnt += 1
+        elif "PRA" in lvl:
+            pra_cnt += 1
+        else:
+            sd_cnt += 1
+        if str(st_row.get("status") or "Aktif").strip().lower() == "aktif":
+            aktif_cnt += 1
+    active_pct = round((aktif_cnt / total) * 100) if total > 0 else 0
+    return {
+        "students_count": total,
+        "sd_count": sd_cnt,
+        "smp_count": smp_cnt,
+        "sma_count": sma_cnt,
+        "pra_count": pra_cnt,
+        "active_count": aktif_cnt,
+        "active_pct": active_pct,
+    }
+
+
+def inject_dashboard_siswa_kpi_html(raw_html, students=None):
+    """Memperbarui KPI Data Siswa Bimbel (total, sebaran jenjang, dan status aktif) pada markup dashboard.html."""
+    stats = get_dashboard_student_stats(students=students)
+    total = stats["students_count"]
+    sd_cnt = stats["sd_count"]
+    smp_cnt = stats["smp_count"]
+    sma_cnt = stats["sma_count"]
+    pra_cnt = stats["pra_count"]
+    active_pct = stats["active_pct"]
+
+    pra_pill = (
+        f'\n                <span class="badge-tag-pill" style="background:#f3e8ff; color:#7e22ce;">{pra_cnt} PRA</span>'
+        if pra_cnt > 0 else ""
+    )
+
+    kpi_start = "<!-- KPI_SISWA_START -->"
+    kpi_end = "<!-- KPI_SISWA_END -->"
+    if kpi_start in raw_html and kpi_end in raw_html:
+        block = (
+            f"{kpi_start}\n"
+            f'              <div class="kpi-value" id="kpiSiswaCount">{total} Siswa</div>\n'
+            f'              <div class="kpi-subtitle mb-3" id="kpiSiswaBadges">{pra_pill}\n'
+            f'                <span class="badge-tag-pill" style="background:#e6f0ff; color:#1e50bb;">{sd_cnt} SD</span>\n'
+            f'                <span class="badge-tag-pill" style="background:#ebf4ff; color:#3182ce;">{smp_cnt} SMP</span>\n'
+            f'                <span class="badge-tag-pill" style="background:#e6f6ff; color:#0284c7;">{sma_cnt} SMA</span>\n'
+            f'              </div>\n'
+            f"              {kpi_end}"
+        )
+        before_k = raw_html.split(kpi_start, 1)[0]
+        after_k = raw_html.split(kpi_end, 1)[1]
+        raw_html = f"{before_k}{block}{after_k}"
+
+    st_start = "<!-- KPI_SISWA_STATUS_START -->"
+    st_end = "<!-- KPI_SISWA_STATUS_END -->"
+    if st_start in raw_html and st_end in raw_html:
+        st_block = (
+            f"{st_start}\n"
+            f'              <span class="text-muted" id="kpiSiswaStatus">Status: {active_pct}% Aktif</span>\n'
+            f"              {st_end}"
+        )
+        before_s = raw_html.split(st_start, 1)[0]
+        after_s = raw_html.split(st_end, 1)[1]
+        raw_html = f"{before_s}{st_block}{after_s}"
+
+    return raw_html
+
+
+def get_dashboard_billing_stats(summary=None):
+    """Menghitung total pembayaran masuk (payments), total tagihan (bills), dan status tagihan."""
+    if summary is None:
+        summary = get_billing_summary()
+    bills = summary.get("bills") or []
+    stats = summary.get("stats") or {}
+    total_masuk = sum(int(round(float(b.get("paid_amount") or 0))) for b in bills)
+    total_tagihan = sum(int(round(float(b.get("total_amount") or 0))) for b in bills)
+    return {
+        "total_masuk": total_masuk,
+        "total_tagihan": total_tagihan,
+        "total_masuk_str": format_rupiah(total_masuk),
+        "total_tagihan_str": format_rupiah(total_tagihan),
+        "lunas": int(stats.get("lunas") or 0),
+        "belum": int(stats.get("belum_lunas") or 0),
+        "menunggak": int(stats.get("menunggak") or 0),
+    }
+
+
+def inject_dashboard_billing_kpi_html(raw_html, billing_stats=None):
+    """Memperbarui KPI Pembayaran & SPP (total kas masuk, total tagihan, Lunas/Belum/Menunggak) di dashboard.html."""
+    if billing_stats is None:
+        billing_stats = get_dashboard_billing_stats()
+
+    pay_start = "<!-- KPI_PEMBAYARAN_START -->"
+    pay_end = "<!-- KPI_PEMBAYARAN_END -->"
+    if pay_start in raw_html and pay_end in raw_html:
+        pay_block = (
+            f"{pay_start}\n"
+            f'              <div class="kpi-value" id="kpiTotalBayar">{html_lib.escape(billing_stats["total_masuk_str"])}</div>\n'
+            f'              <div class="kpi-subtitle mb-3" id="kpiBayarBadges">\n'
+            f'                <span class="badge-tag-pill" style="background:#eaf7ee; color:#137333;">{billing_stats["lunas"]} Lunas</span>\n'
+            f'                <span class="badge-tag-pill" style="background:#fef7e0; color:#92400e;">{billing_stats["belum"]} Belum</span>\n'
+            f'                <span class="badge-tag-pill" style="background:#fce8e6; color:#c5221f;">{billing_stats["menunggak"]} Menunggak</span>\n'
+            f'              </div>\n'
+            f"              {pay_end}"
+        )
+        before_p = raw_html.split(pay_start, 1)[0]
+        after_p = raw_html.split(pay_end, 1)[1]
+        raw_html = f"{before_p}{pay_block}{after_p}"
+
+    tot_start = "<!-- KPI_PEMBAYARAN_TOTAL_START -->"
+    tot_end = "<!-- KPI_PEMBAYARAN_TOTAL_END -->"
+    if tot_start in raw_html and tot_end in raw_html:
+        tot_block = (
+            f"{tot_start}\n"
+            f'              <span class="text-muted" id="kpiTotalTagihan">Total Tagihan: {html_lib.escape(billing_stats["total_tagihan_str"])}</span>\n'
+            f"              {tot_end}"
+        )
+        before_t = raw_html.split(tot_start, 1)[0]
+        after_t = raw_html.split(tot_end, 1)[1]
+        raw_html = f"{before_t}{tot_block}{after_t}"
+
+    return raw_html
+
+
+def strip_dashboard_welcome_banner(raw_html):
+    """Menghapus welcome-banner statis dari dashboard.html saat dirender bersama banner native Streamlit."""
+    wb_start = "<!-- WELCOME_BANNER_START -->"
+    wb_end = "<!-- WELCOME_BANNER_END -->"
+    if wb_start in raw_html and wb_end in raw_html:
+        before_w = raw_html.split(wb_start, 1)[0]
+        after_w = raw_html.split(wb_end, 1)[1]
+        raw_html = f"{before_w}{after_w}"
+    return raw_html
+
+
+def strip_dashboard_kpi_row(raw_html):
+    """Menghapus baris KPI statis dari dashboard.html saat dirender oleh kartu KPI native Streamlit."""
+    kpi_row_start = "<!-- ROW_KPI_START -->"
+    kpi_row_end = "<!-- ROW_KPI_END -->"
+    if kpi_row_start in raw_html and kpi_row_end in raw_html:
+        before_r = raw_html.split(kpi_row_start, 1)[0]
+        after_r = raw_html.split(kpi_row_end, 1)[1]
+        raw_html = f"{before_r}{after_r}"
+    return raw_html
 
 
 def _normalize_program_label(text):
@@ -676,7 +1015,30 @@ def _ensure_study_group_tables(conn):
             )
             if not cur.fetchone():
                 cur.execute(
-                    "ALTER TABLE study_groups ADD COLUMN IF NOT EXISTS student_id INTEGER REFERENCES students(id) ON DELETE SET NULL;"
+                    "ALTER TABLE study_groups ADD COLUMN IF NOT EXISTS student_id INTEGER;"
+                )
+
+            cur.execute(
+                """
+                SELECT 1
+                FROM pg_constraint c
+                JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY(c.conkey)
+                WHERE c.conrelid = 'public.study_groups'::regclass
+                  AND c.confrelid = 'public.students'::regclass
+                  AND c.contype = 'f'
+                  AND a.attname = 'student_id';
+                """
+            )
+            if not cur.fetchone():
+                cur.execute(
+                    "UPDATE study_groups SET student_id = NULL WHERE student_id IS NOT NULL AND student_id NOT IN (SELECT id FROM students);"
+                )
+                cur.execute(
+                    """
+                    ALTER TABLE study_groups
+                    ADD CONSTRAINT fk_study_groups_student
+                    FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE SET NULL;
+                    """
                 )
         conn.commit()
 
@@ -1960,7 +2322,36 @@ def sync_jadwal_ke_html():
     with open(JADWAL_HTML_FILE, 'w', encoding='utf-8') as f:
         f.write(new_content)
 
+    try:
+        sync_dashboard_ke_html()
+    except Exception:
+        pass
+
     return len(schedules)
+
+
+def sync_dashboard_ke_html(day_name=None):
+    """Menyinkronkan Jadwal & Sesi Belajar Hari Ini dari schedules + study_groups ke public/dashboard.html."""
+    if not os.path.exists(DASHBOARD_HTML_FILE):
+        raise FileNotFoundError(f"File tidak ditemukan: {DASHBOARD_HTML_FILE}")
+
+    payload = get_dashboard_schedules(day_name=day_name)
+    with open(DASHBOARD_HTML_FILE, 'r', encoding='utf-8') as f:
+        content = f.read()
+
+    new_content = inject_dashboard_jadwal_html(content, payload=payload)
+    try:
+        new_content = inject_dashboard_siswa_kpi_html(new_content)
+    except Exception:
+        pass
+    try:
+        new_content = inject_dashboard_billing_kpi_html(new_content)
+    except Exception:
+        pass
+    with open(DASHBOARD_HTML_FILE, 'w', encoding='utf-8') as f:
+        f.write(new_content)
+
+    return len(payload.get("schedules") or [])
 
 
 def sync_pembayaran_ke_html():
@@ -2039,6 +2430,11 @@ def sync_pembayaran_ke_html():
 
     with open(PEMBAYARAN_HTML_FILE, 'w', encoding='utf-8') as f:
         f.write(content)
+
+    try:
+        sync_dashboard_ke_html()
+    except Exception:
+        pass
 
     return len(bills)
 
@@ -2813,6 +3209,28 @@ class StandbyHandler(SimpleHTTPRequestHandler):
                 self._send_json(500, {"success": False, "error": str(e)})
             return
 
+        elif parsed.path == '/api/dashboard/stats':
+            try:
+                stats = get_dashboard_student_stats()
+                try:
+                    stats.update(get_dashboard_billing_stats())
+                except Exception:
+                    pass
+                self._send_json(200, {"success": True, "data": stats})
+            except Exception as e:
+                self._send_json(500, {"success": False, "error": str(e)})
+            return
+
+        elif parsed.path == '/api/dashboard/schedules':
+            params = parse_qs(parsed.query)
+            day_filter = params.get('day', [None])[0]
+            try:
+                payload = get_dashboard_schedules(day_name=day_filter)
+                self._send_json(200, {"success": True, **payload})
+            except Exception as e:
+                self._send_json(500, {"success": False, "error": str(e)})
+            return
+
         # 8. Default: sajikan file HTML/CSS/JS
         super().do_GET()
 
@@ -2848,6 +3266,7 @@ def start_standby_mode(port=8000):
         total_tutors = sync_tutor_ke_html()
         total_rooms = sync_ruang_ke_html()
         total_jadwal = sync_jadwal_ke_html()
+        sync_dashboard_ke_html()
         total_bayar = sync_pembayaran_ke_html()
         sync_tagihan_ke_html()
         total_students = sync_siswa_ke_html()

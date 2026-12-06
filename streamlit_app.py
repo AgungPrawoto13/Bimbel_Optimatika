@@ -1,3 +1,4 @@
+from datetime import datetime, timezone, timedelta
 import html
 import importlib
 import os
@@ -10,7 +11,7 @@ import database
 _db_file = getattr(database, "__file__", None)
 if _db_file and os.path.exists(_db_file):
     _db_mtime = os.path.getmtime(_db_file)
-    if st.session_state.get("_db_mtime") != _db_mtime or not hasattr(database, "get_tutors") or not hasattr(database, "get_students") or not hasattr(database, "get_billing_summary") or not hasattr(database, "publish_bills_for_period"):
+    if st.session_state.get("_db_mtime") != _db_mtime or not hasattr(database, "get_tutors") or not hasattr(database, "get_students") or not hasattr(database, "get_billing_summary") or not hasattr(database, "publish_bills_for_period") or not hasattr(database, "get_dashboard_schedules") or not hasattr(database, "inject_dashboard_siswa_kpi_html") or not hasattr(database, "get_dashboard_billing_stats") or not hasattr(database, "strip_dashboard_kpi_row"):
         importlib.reload(database)
         st.session_state["_db_mtime"] = _db_mtime
 
@@ -28,6 +29,7 @@ st.set_page_config(
 st.markdown("""
 <style>
     @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+    @import url('https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css');
 
     :root {
         --sidebar-bg: #131f38;
@@ -791,6 +793,135 @@ st.markdown("""
         font-size: 14.5px !important;
         margin: 0 !important;
     }
+
+    /* Dashboard Welcome Banner (Native Streamlit container) */
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(> div > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"] .welcome-banner-marker),
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(> div > [data-testid="stVerticalBlock"] > [data-testid="element-container"] .welcome-banner-marker),
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(> [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"] .welcome-banner-marker),
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(> [data-testid="stVerticalBlock"] > [data-testid="element-container"] .welcome-banner-marker) {
+        background: linear-gradient(135deg, #131f38 0%, #1e3a6c 100%) !important;
+        border: none !important;
+        border-radius: 16px !important;
+        padding: 22px 28px !important;
+        margin-bottom: 18px !important;
+        box-shadow: 0 4px 16px rgba(19, 31, 56, 0.08) !important;
+    }
+    [data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] .welcome-banner-marker),
+    [data-testid="stVerticalBlock"]:has(> [data-testid="element-container"] .welcome-banner-marker) {
+        background: linear-gradient(135deg, #131f38 0%, #1e3a6c 100%) !important;
+        border: none !important;
+        border-radius: 16px !important;
+        padding: 22px 28px !important;
+        margin-bottom: 18px !important;
+        box-shadow: 0 4px 16px rgba(19, 31, 56, 0.08) !important;
+    }
+    div[data-testid="stVerticalBlockBorderWrapper"] [data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] .welcome-banner-marker),
+    div[data-testid="stVerticalBlockBorderWrapper"] [data-testid="stVerticalBlock"]:has(> [data-testid="element-container"] .welcome-banner-marker) {
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        margin-bottom: 0 !important;
+    }
+    [data-testid="stElementContainer"]:has(.welcome-banner-marker),
+    [data-testid="element-container"]:has(.welcome-banner-marker) {
+        display: none !important;
+        height: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+    [data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] .welcome-banner-marker) button[kind="secondary"],
+    [data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] .welcome-banner-marker) button[data-testid="stBaseButton-secondary"],
+    [data-testid="stVerticalBlock"]:has(> [data-testid="element-container"] .welcome-banner-marker) button[kind="secondary"],
+    [data-testid="stVerticalBlock"]:has(> [data-testid="element-container"] .welcome-banner-marker) button[data-testid="stBaseButton-secondary"] {
+        background-color: #ffffff !important;
+        color: #1e50bb !important;
+        border: none !important;
+        border-radius: 10px !important;
+        height: 38px !important;
+        min-height: 38px !important;
+        font-weight: 700 !important;
+        font-size: 13.5px !important;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12) !important;
+    }
+    [data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] .welcome-banner-marker) button[kind="secondary"] p,
+    [data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] .welcome-banner-marker) button[data-testid="stBaseButton-secondary"] p,
+    [data-testid="stVerticalBlock"]:has(> [data-testid="element-container"] .welcome-banner-marker) button[kind="secondary"] p,
+    [data-testid="stVerticalBlock"]:has(> [data-testid="element-container"] .welcome-banner-marker) button[data-testid="stBaseButton-secondary"] p {
+        color: #1e50bb !important;
+        font-weight: 700 !important;
+        margin: 0 !important;
+    }
+    [data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] .welcome-banner-marker) button[kind="primary"],
+    [data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] .welcome-banner-marker) button[data-testid="stBaseButton-primary"],
+    [data-testid="stVerticalBlock"]:has(> [data-testid="element-container"] .welcome-banner-marker) button[kind="primary"],
+    [data-testid="stVerticalBlock"]:has(> [data-testid="element-container"] .welcome-banner-marker) button[data-testid="stBaseButton-primary"] {
+        background-color: #2563eb !important;
+        color: #ffffff !important;
+        border: 1px solid rgba(255, 255, 255, 0.25) !important;
+        border-radius: 10px !important;
+        height: 38px !important;
+        min-height: 38px !important;
+        font-weight: 600 !important;
+        font-size: 13.5px !important;
+    }
+
+    /* Dashboard KPI Cards (Native Streamlit 4-column row) */
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(> div > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"] .kpi-card-marker),
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(> div > [data-testid="stVerticalBlock"] > [data-testid="element-container"] .kpi-card-marker),
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(> [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"] .kpi-card-marker),
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(> [data-testid="stVerticalBlock"] > [data-testid="element-container"] .kpi-card-marker) {
+        background-color: #ffffff !important;
+        border: 1px solid #edf2f7 !important;
+        border-radius: 16px !important;
+        padding: 18px 20px !important;
+        margin-bottom: 18px !important;
+        box-shadow: 0 2px 8px rgba(18, 24, 38, 0.02) !important;
+    }
+    [data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] .kpi-card-marker),
+    [data-testid="stVerticalBlock"]:has(> [data-testid="element-container"] .kpi-card-marker) {
+        background-color: #ffffff !important;
+        border: 1px solid #edf2f7 !important;
+        border-radius: 16px !important;
+        padding: 18px 20px !important;
+        margin-bottom: 18px !important;
+        box-shadow: 0 2px 8px rgba(18, 24, 38, 0.02) !important;
+    }
+    div[data-testid="stVerticalBlockBorderWrapper"] [data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] .kpi-card-marker),
+    div[data-testid="stVerticalBlockBorderWrapper"] [data-testid="stVerticalBlock"]:has(> [data-testid="element-container"] .kpi-card-marker) {
+        border: none !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        margin-bottom: 0 !important;
+    }
+    [data-testid="stElementContainer"]:has(.kpi-card-marker),
+    [data-testid="element-container"]:has(.kpi-card-marker) {
+        display: none !important;
+        height: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+    [data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] .kpi-card-marker) button,
+    [data-testid="stVerticalBlock"]:has(> [data-testid="element-container"] .kpi-card-marker) button {
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        height: auto !important;
+        min-height: 0 !important;
+        width: auto !important;
+    }
+    [data-testid="stVerticalBlock"]:has(> [data-testid="stElementContainer"] .kpi-card-marker) button p,
+    [data-testid="stVerticalBlock"]:has(> [data-testid="element-container"] .kpi-card-marker) button p {
+        font-size: 12px !important;
+        font-weight: 600 !important;
+        margin: 0 !important;
+    }
+    [data-testid="stVerticalBlock"]:has(.kpi-link-blue) button p { color: #1e50bb !important; }
+    [data-testid="stVerticalBlock"]:has(.kpi-link-green) button p { color: #059669 !important; }
+    [data-testid="stVerticalBlock"]:has(.kpi-link-purple) button p { color: #7c3aed !important; }
+    [data-testid="stVerticalBlock"]:has(.kpi-link-amber) button p { color: #d97706 !important; }
 
     /* Stat Cards Pembayaran */
     .stat-card {
@@ -3432,6 +3563,267 @@ else:
     if os.path.exists(file_path):
         with open(file_path, 'r', encoding='utf-8') as f:
             raw_html = f.read()
+
+        if target_file == "dashboard.html":
+            def _render_dash_add_student_form(show_heading=True, show_cancel=False):
+                with st.form("form_dash_add_student", clear_on_submit=True):
+                    if show_heading:
+                        st.markdown('<div class="card-heading">Tambah siswa baru</div>', unsafe_allow_html=True)
+                    c_nama, c_jenjang = st.columns([3, 1.5])
+                    with c_nama:
+                        d_nama = st.text_input("Nama siswa", placeholder="contoh: Alya Putri", key="dash_pop_nama")
+                    with c_jenjang:
+                        d_jenjang = st.selectbox("Jenjang", ["SD", "SMP", "SMA"], key="dash_pop_jenjang")
+                    c_wali, c_telp = st.columns(2)
+                    with c_wali:
+                        d_wali = st.text_input("Nama orang tua/wali", placeholder="contoh: Ibu Ratna", key="dash_pop_wali")
+                    with c_telp:
+                        d_telp = st.text_input("No. telepon wali", placeholder="08...", key="dash_pop_telp")
+
+                    if show_cancel:
+                        b1, b2, _ = st.columns([2, 1.5, 4])
+                        with b1:
+                            btn_save = st.form_submit_button("Simpan", type="primary", use_container_width=True)
+                        with b2:
+                            btn_cancel = st.form_submit_button("Batal", use_container_width=True)
+                    else:
+                        btn_save = st.form_submit_button("Simpan", type="primary", use_container_width=True)
+                        btn_cancel = False
+
+                    if btn_cancel:
+                        st.session_state["dash_show_add_student"] = False
+                        st.rerun()
+
+                    if btn_save:
+                        if not d_nama.strip() or not d_wali.strip() or not d_telp.strip():
+                            st.warning("Nama siswa, jenjang, nama orang tua/wali, dan no. telepon wajib diisi.")
+                        else:
+                            try:
+                                database.add_student(
+                                    d_nama.strip(),
+                                    level=d_jenjang,
+                                    guardian_name=d_wali.strip(),
+                                    phone=d_telp.strip(),
+                                )
+                                try:
+                                    database.sync_siswa_ke_html()
+                                except Exception:
+                                    pass
+                                st.session_state["dash_show_add_student"] = False
+                                st.toast(f"✓ Siswa baru '{d_nama.strip()}' berhasil ditambahkan ke Neon!", icon="🎉")
+                                st.rerun()
+                            except Exception as e:
+                                st.error(f"Gagal menambahkan siswa: {e}")
+
+            _dialog_decorator = getattr(st, "dialog", None) or getattr(st, "experimental_dialog", None)
+            if _dialog_decorator is not None:
+                @_dialog_decorator("Tambah siswa baru")
+                def _open_dash_student_dialog():
+                    _render_dash_add_student_form(show_heading=False, show_cancel=False)
+            else:
+                def _open_dash_student_dialog():
+                    st.session_state["dash_show_add_student"] = True
+
+            now_wib = datetime.now(timezone(timedelta(hours=7)))
+            bulan_id = {
+                1: "Januari", 2: "Februari", 3: "Maret", 4: "April",
+                5: "Mei", 6: "Juni", 7: "Juli", 8: "Agustus",
+                9: "September", 10: "Oktober", 11: "November", 12: "Desember",
+            }
+            hari_wib = database.HARI_ID.get(now_wib.weekday(), "Senin")
+            tgl_wib_str = f"{hari_wib}, {now_wib.day} {bulan_id.get(now_wib.month, '')} {now_wib.year}"
+            jam_wib_str = now_wib.strftime("%H:%M:%S WIB")
+
+            with st.container(border=True):
+                st.markdown('<div class="welcome-banner-marker"></div>', unsafe_allow_html=True)
+                wb_left, wb_right = st.columns([2.2, 1.1])
+                with wb_left:
+                    st.markdown("""
+                        <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap;">
+                            <span style="display: inline-block; width: 8px; height: 8px; background: #22c55e; border-radius: 50%;"></span>
+                            <span style="background: rgba(255,255,255,0.2); color: #ffffff; font-size: 11.5px; font-weight: 600; padding: 4px 12px; border-radius: 9999px;">
+                                Semester Ganjil 2026/2027
+                            </span>
+                            <span style="background: rgba(255,255,255,0.12); color: #f1f5f9; border: 1px solid rgba(255,255,255,0.15); font-size: 12px; font-weight: 500; padding: 4px 12px; border-radius: 9999px;">
+                                Database Online
+                            </span>
+                        </div>
+                        <div style="font-size: 25px; font-weight: 800; color: #ffffff; line-height: 1.25; margin-bottom: 6px;">
+                            Selamat Datang di Portal Admin Optimatika
+                        </div>
+                        <div style="font-size: 13.5px; color: rgba(255,255,255,0.68); line-height: 1.5; max-width: 680px;">
+                            Pusat monitoring dan pengelolaan operasional bimbel: pantau data siswa, jalannya jadwal bimbingan, absensi presensi harian, evaluasi tugas modul, serta status tagihan &amp; pembayaran SPP secara real-time.
+                        </div>
+                    """, unsafe_allow_html=True)
+                with wb_right:
+                    st.markdown(f"""
+                        <div style="display: flex; justify-content: flex-end; margin-bottom: 12px;">
+                            <span style="display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 9999px; font-size: 12.5px; font-weight: 500; background-color: rgba(255,255,255,0.12); color: #f1f5f9; border: 1px solid rgba(255,255,255,0.15);">
+                                <span>{html.escape(tgl_wib_str)}</span>
+                                <span style="opacity: 0.5;">·</span>
+                                <strong>{html.escape(jam_wib_str)}</strong>
+                            </span>
+                        </div>
+                    """, unsafe_allow_html=True)
+                    btn_col_a, btn_col_b = st.columns(2)
+                    with btn_col_a:
+                        if st.button("+ Siswa Baru", key="dash_btn_add_student", type="secondary", use_container_width=True):
+                            _open_dash_student_dialog()
+                    with btn_col_b:
+                        if "Siswa dan Wali" in allowed_menus:
+                            if st.button("Data Siswa", key="dash_btn_go_students", type="primary", use_container_width=True):
+                                st.session_state.active_menu = "Siswa dan Wali"
+                                st.rerun()
+                        else:
+                            if st.button("Refresh Data", key="dash_btn_refresh", type="primary", use_container_width=True):
+                                st.rerun()
+
+            if _dialog_decorator is None and st.session_state.get("dash_show_add_student"):
+                _render_dash_add_student_form(show_heading=True, show_cancel=True)
+
+            # ROW 1: 4 KARTU METRIK UTAMA (KPI CARDS) DINAMIS
+            try:
+                kpi_student = database.get_dashboard_student_stats()
+            except Exception as e:
+                kpi_student = {"students_count": 0, "pra_count": 0, "sd_count": 0, "smp_count": 0, "sma_count": 0, "active_pct": 0}
+                st.warning(f"Gagal memuat KPI data siswa dari Neon: {e}")
+
+            try:
+                kpi_billing = database.get_dashboard_billing_stats()
+            except Exception as e:
+                kpi_billing = {"total_masuk_str": "Rp 0", "total_tagihan_str": "Rp 0", "lunas": 0, "belum": 0, "menunggak": 0}
+                st.warning(f"Gagal memuat KPI pembayaran & SPP dari Neon: {e}")
+
+            kc1, kc2, kc3, kc4 = st.columns(4)
+
+            with kc1:
+                with st.container(border=True):
+                    st.markdown('<div class="kpi-card-marker kpi-link-blue"></div>', unsafe_allow_html=True)
+                    pra_pill_st = (
+                        f'<span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#f3e8ff;color:#7e22ce;">{kpi_student["pra_count"]} PRA</span>'
+                        if kpi_student.get("pra_count", 0) > 0 else ""
+                    )
+                    st.markdown(f"""
+                        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px;">
+                            <span style="font-size:12px;font-weight:700;letter-spacing:0.6px;text-transform:uppercase;color:#64748b;">DATA SISWA BIMBEL</span>
+                            <span style="width:40px;height:40px;border-radius:12px;background:#eff6ff;color:#1e50bb;display:inline-flex;align-items:center;justify-content:center;font-size:18px;">
+                                <i class="bi bi-people-fill"></i>
+                            </span>
+                        </div>
+                        <div style="font-size:25px;font-weight:800;color:#121826;line-height:1.15;margin-bottom:8px;">{kpi_student["students_count"]} Siswa</div>
+                        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
+                            {pra_pill_st}
+                            <span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#e6f0ff;color:#1e50bb;">{kpi_student["sd_count"]} SD</span>
+                            <span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#ebf4ff;color:#3182ce;">{kpi_student["smp_count"]} SMP</span>
+                            <span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#e6f6ff;color:#0284c7;">{kpi_student["sma_count"]} SMA</span>
+                        </div>
+                        <div style="border-top:1px solid #f1f5f9;margin-bottom:8px;"></div>
+                    """, unsafe_allow_html=True)
+                    f1_l, f1_r = st.columns([1.3, 1])
+                    with f1_l:
+                        st.markdown(f'<span style="font-size:12px;color:#64748b;">Status: {kpi_student["active_pct"]}% Aktif</span>', unsafe_allow_html=True)
+                    with f1_r:
+                        if st.button("Kelola Data →", key="kpi_btn_kelola_siswa"):
+                            if "Siswa dan Wali" in allowed_menus:
+                                st.session_state.active_menu = "Siswa dan Wali"
+                                st.rerun()
+                            else:
+                                st.toast("Menu Siswa dan Wali hanya tersedia untuk Administrator.")
+
+            with kc2:
+                with st.container(border=True):
+                    st.markdown('<div class="kpi-card-marker kpi-link-green"></div>', unsafe_allow_html=True)
+                    st.markdown(f"""
+                        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px;">
+                            <span style="font-size:12px;font-weight:700;letter-spacing:0.6px;text-transform:uppercase;color:#64748b;">PRESENSI HARI INI</span>
+                            <span style="width:40px;height:40px;border-radius:12px;background:#ecfdf5;color:#059669;display:inline-flex;align-items:center;justify-content:center;font-size:18px;">
+                                <i class="bi bi-calendar-check-fill"></i>
+                            </span>
+                        </div>
+                        <div style="font-size:25px;font-weight:800;color:#121826;line-height:1.15;margin-bottom:8px;">95% Hadir</div>
+                        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
+                            <span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#eaf7ee;color:#137333;">18 Hadir</span>
+                            <span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#fffbeb;color:#92400e;">1 Izin</span>
+                            <span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#fce8e6;color:#c5221f;">0 Alpa</span>
+                        </div>
+                        <div style="border-top:1px solid #f1f5f9;margin-bottom:8px;"></div>
+                    """, unsafe_allow_html=True)
+                    f2_l, f2_r = st.columns([1.3, 1])
+                    with f2_l:
+                        st.markdown(f'<span style="font-size:12px;color:#64748b;">Sesi {html.escape(hari_wib)} aktif</span>', unsafe_allow_html=True)
+                    with f2_r:
+                        st.markdown('<div style="text-align:right;font-size:12px;font-weight:600;color:#059669;">Presensi Cepat</div>', unsafe_allow_html=True)
+
+            with kc3:
+                with st.container(border=True):
+                    st.markdown('<div class="kpi-card-marker kpi-link-purple"></div>', unsafe_allow_html=True)
+                    st.markdown("""
+                        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px;">
+                            <span style="font-size:12px;font-weight:700;letter-spacing:0.6px;text-transform:uppercase;color:#64748b;">PENGELOLAAN TUGAS</span>
+                            <span style="width:40px;height:40px;border-radius:12px;background:#f5f3ff;color:#7c3aed;display:inline-flex;align-items:center;justify-content:center;font-size:18px;">
+                                <i class="bi bi-journal-bookmark-fill"></i>
+                            </span>
+                        </div>
+                        <div style="font-size:25px;font-weight:800;color:#121826;line-height:1.15;margin-bottom:8px;">4 Tugas Aktif</div>
+                        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
+                            <span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#f5f3ff;color:#7c3aed;">82% Terkumpul</span>
+                            <span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#fef3c7;color:#b45309;">1 Butuh Koreksi</span>
+                        </div>
+                        <div style="border-top:1px solid #f1f5f9;margin-bottom:8px;"></div>
+                    """, unsafe_allow_html=True)
+                    f3_l, f3_r = st.columns([1.2, 1])
+                    with f3_l:
+                        st.markdown('<span style="font-size:12px;color:#64748b;">Semua jenjang</span>', unsafe_allow_html=True)
+                    with f3_r:
+                        st.markdown('<div style="text-align:right;font-size:12px;font-weight:600;color:#7c3aed;">Modul &amp; Tugas</div>', unsafe_allow_html=True)
+
+            with kc4:
+                with st.container(border=True):
+                    st.markdown('<div class="kpi-card-marker kpi-link-amber"></div>', unsafe_allow_html=True)
+                    st.markdown(f"""
+                        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px;">
+                            <span style="font-size:12px;font-weight:700;letter-spacing:0.6px;text-transform:uppercase;color:#64748b;">PEMBAYARAN &amp; SPP</span>
+                            <span style="width:40px;height:40px;border-radius:12px;background:#fffbeb;color:#d97706;display:inline-flex;align-items:center;justify-content:center;font-size:18px;">
+                                <i class="bi bi-wallet2"></i>
+                            </span>
+                        </div>
+                        <div style="font-size:25px;font-weight:800;color:#121826;line-height:1.15;margin-bottom:8px;">{html.escape(kpi_billing["total_masuk_str"])}</div>
+                        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
+                            <span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#eaf7ee;color:#137333;">{kpi_billing["lunas"]} Lunas</span>
+                            <span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#fef7e0;color:#92400e;">{kpi_billing["belum"]} Belum</span>
+                            <span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#fce8e6;color:#c5221f;">{kpi_billing["menunggak"]} Menunggak</span>
+                        </div>
+                        <div style="border-top:1px solid #f1f5f9;margin-bottom:8px;"></div>
+                    """, unsafe_allow_html=True)
+                    f4_l, f4_r = st.columns([1.45, 1])
+                    with f4_l:
+                        st.markdown(f'<span style="font-size:12px;color:#64748b;">Total Tagihan: {html.escape(kpi_billing["total_tagihan_str"])}</span>', unsafe_allow_html=True)
+                    with f4_r:
+                        if st.button("Kas Masuk →", key="kpi_btn_kas_masuk"):
+                            if "Pembayaran" in allowed_menus:
+                                st.session_state.active_menu = "Pembayaran"
+                                st.rerun()
+                            else:
+                                st.toast("Menu Pembayaran hanya tersedia untuk Administrator.")
+
+            try:
+                dash_sched_payload = database.get_dashboard_schedules()
+                raw_html = database.inject_dashboard_jadwal_html(raw_html, payload=dash_sched_payload)
+            except Exception as e:
+                st.warning(f"Gagal memuat jadwal hari ini dari Neon: {e}")
+
+            try:
+                raw_html = database.inject_dashboard_siswa_kpi_html(raw_html)
+            except Exception as e:
+                st.warning(f"Gagal memuat KPI data siswa dari Neon: {e}")
+
+            try:
+                raw_html = database.inject_dashboard_billing_kpi_html(raw_html, billing_stats=kpi_billing)
+            except Exception as e:
+                st.warning(f"Gagal memuat KPI pembayaran & SPP dari Neon: {e}")
+
+            raw_html = database.strip_dashboard_welcome_banner(raw_html)
+            raw_html = database.strip_dashboard_kpi_row(raw_html)
 
         # Sisipkan CSS asli + reset margin-left sidebar agar pas di area konten Streamlit
         css_path = os.path.join(PUBLIC_DIR, 'css', 'style.css')
