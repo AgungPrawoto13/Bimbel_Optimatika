@@ -943,12 +943,8 @@ def get_bills_by_period(period="Oktober 2026"):
 def publish_bills_for_period(period="Oktober 2026"):
     """
     Menerbitkan tagihan untuk seluruh siswa aktif pada periode tertentu di Neon PostgreSQL.
-    Jika sudah terbit di periode tsb, mengembalikan daftar tagihannya.
+    Jika sebagian siswa sudah punya tagihan di periode tsb, hanya menerbitkan untuk siswa aktif yang belum punya tagihan.
     """
-    existing = get_bills_by_period(period)
-    if existing:
-        return existing
-
     conn = create_new_connection()
     try:
         _ensure_billing_tables_and_seed(conn)
@@ -962,7 +958,25 @@ def publish_bills_for_period(period="Oktober 2026"):
             """)
             students = cur.fetchall()
 
+            cur.execute(
+                """
+                SELECT student_id, student_name, invoice_no
+                FROM bills
+                WHERE LOWER(TRIM(COALESCE(period, 'Oktober 2026'))) = LOWER(TRIM(%s));
+                """,
+                (period,),
+            )
+            existing_rows = cur.fetchall()
+            existing_student_ids = {r[0] for r in existing_rows if r[0] is not None}
+            existing_unlinked_names = {
+                str(r[1]).strip().lower()
+                for r in existing_rows
+                if r[0] is None and r[1]
+            }
+
             if not students:
+                if existing_rows:
+                    return get_bills_by_period(period)
                 students_data = [
                     (None, "Alya Putri", "Calistung", 200000),
                     (None, "Bagas Pratama", "Matematika SMP", 300000),
@@ -981,8 +995,15 @@ def publish_bills_for_period(period="Oktober 2026"):
                 students_data = []
                 for s in students:
                     s_id, s_name, p_name = s[0], s[1], s[2] or "Bimbel"
+                    if s_id in existing_student_ids:
+                        continue
+                    if str(s_name or "").strip().lower() in existing_unlinked_names:
+                        continue
                     tarif = tarif_map.get(p_name.strip().lower(), 250000)
                     students_data.append((s_id, s_name, p_name, tarif))
+
+            if not students_data:
+                return get_bills_by_period(period)
 
             m = re.search(r'(\w+)\s+(\d{4})', str(period))
             if m:
@@ -997,11 +1018,29 @@ def publish_bills_for_period(period="Oktober 2026"):
             else:
                 ym = datetime.now().strftime('%Y%m')
 
+            cur.execute(
+                "SELECT invoice_no FROM bills WHERE invoice_no LIKE %s;",
+                (f"TGH-{ym}-%",),
+            )
+            used_invoices = {r[0] for r in cur.fetchall() if r[0]}
+            max_seq = 0
+            for inv in used_invoices:
+                seq_m = re.search(rf'^TGH-{re.escape(ym)}-(\d+)$', str(inv))
+                if seq_m:
+                    max_seq = max(max_seq, int(seq_m.group(1)))
+
             today_wib = datetime.now(timezone(timedelta(hours=7))).date()
             due_dt = today_wib + timedelta(days=14)
 
-            for idx, (s_id, s_name, p_name, amt) in enumerate(students_data, start=1):
-                inv_no = f"TGH-{ym}-{idx:03d}"
+            next_seq = max_seq + 1
+            for s_id, s_name, p_name, amt in students_data:
+                inv_no = f"TGH-{ym}-{next_seq:03d}"
+                while inv_no in used_invoices:
+                    next_seq += 1
+                    inv_no = f"TGH-{ym}-{next_seq:03d}"
+                used_invoices.add(inv_no)
+                next_seq += 1
+
                 cur.execute(
                     """
                     INSERT INTO bills (invoice_no, student_id, student_name, program_name, amount, due_date, status, period)
