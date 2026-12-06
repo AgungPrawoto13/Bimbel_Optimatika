@@ -619,6 +619,46 @@ def format_rupiah(nominal):
     return f"Rp {val:,}".replace(",", ".")
 
 
+def _ensure_cascade_fk(cur, child_table, child_col, parent_table, constraint_name):
+    """Memastikan foreign key child_table(child_col) -> parent_table(id) memakai ON DELETE CASCADE."""
+    try:
+        cur.execute("SELECT to_regclass(%s), to_regclass(%s);", (f"public.{child_table}", f"public.{parent_table}"))
+        tbls = cur.fetchone()
+        if not tbls or not tbls[0] or not tbls[1]:
+            return
+
+        cur.execute(
+            """
+            SELECT c.conname, c.confdeltype
+            FROM pg_constraint c
+            JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY(c.conkey)
+            WHERE c.conrelid = %s::regclass
+              AND c.confrelid = %s::regclass
+              AND c.contype = 'f'
+              AND a.attname = %s;
+            """,
+            (f"public.{child_table}", f"public.{parent_table}", child_col),
+        )
+        existing = cur.fetchall()
+        has_cascade = any(row[1] == "c" for row in existing)
+        if has_cascade:
+            return
+
+        for conname, _ in existing:
+            cur.execute(f'ALTER TABLE {child_table} DROP CONSTRAINT IF EXISTS "{conname}";')
+
+        # Bersihkan referensi yatim agar ADD CONSTRAINT tidak gagal pada data lama
+        cur.execute(
+            f"DELETE FROM {child_table} WHERE {child_col} IS NOT NULL AND {child_col} NOT IN (SELECT id FROM {parent_table});"
+        )
+        cur.execute(
+            f"ALTER TABLE {child_table} ADD CONSTRAINT {constraint_name} "
+            f"FOREIGN KEY ({child_col}) REFERENCES {parent_table}(id) ON DELETE CASCADE;"
+        )
+    except Exception:
+        pass
+
+
 def _ensure_billing_tables_and_seed(conn):
     """Memastikan tabel bills & payments ada dan mengisi data awal jika masih kosong."""
     with conn.cursor() as cur:
@@ -651,6 +691,9 @@ def _ensure_billing_tables_and_seed(conn):
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
         """)
+
+        _ensure_cascade_fk(cur, "payments", "bill_id", "bills", "fk_payments_bill_cascade")
+        _ensure_cascade_fk(cur, "bills", "student_id", "students", "fk_bills_student_cascade")
 
         cur.execute("SELECT COUNT(*) FROM bills;")
         bill_count = cur.fetchone()[0]
@@ -780,7 +823,7 @@ def get_billing_summary():
     return {"bills": bills, "stats": stats}
 
 
-def add_bill(student_name, program_name, amount, due_date=None):
+def add_bill(student_name, program_name, amount, due_date=None, student_id=None):
     """Menambahkan tagihan siswa baru ke Neon PostgreSQL."""
     amt = int(round(float(amount or 0)))
     if not student_name or amt <= 0:
@@ -794,14 +837,27 @@ def add_bill(student_name, program_name, amount, due_date=None):
     try:
         _ensure_billing_tables_and_seed(conn)
         with conn.cursor() as cur:
+            resolved_student_id = student_id
+            if resolved_student_id is None:
+                try:
+                    cur.execute(
+                        "SELECT id FROM students WHERE LOWER(TRIM(name)) = LOWER(TRIM(%s)) LIMIT 1;",
+                        (student_name.strip(),),
+                    )
+                    s_row = cur.fetchone()
+                    if s_row:
+                        resolved_student_id = s_row[0]
+                except Exception:
+                    resolved_student_id = None
+
             inv_no = f"TGH-{datetime.now().strftime('%Y%m%d')}-{int(time.time() * 1000) % 10000:04d}"
             cur.execute(
                 """
-                INSERT INTO bills (invoice_no, student_name, program_name, amount, due_date, status)
-                VALUES (%s, %s, %s, %s, %s, 'Belum Lunas')
+                INSERT INTO bills (invoice_no, student_id, student_name, program_name, amount, due_date, status)
+                VALUES (%s, %s, %s, %s, %s, %s, 'Belum Lunas')
                 RETURNING id;
                 """,
-                (inv_no, student_name.strip(), (program_name or "Bimbel").strip(), amt, due_date),
+                (inv_no, resolved_student_id, student_name.strip(), (program_name or "Bimbel").strip(), amt, due_date),
             )
             bill_id = cur.fetchone()[0]
         conn.commit()
@@ -1129,24 +1185,53 @@ def update_student(student_id, name=None, level=None, guardian_name=None, phone=
 
 
 def delete_student(identifier):
-    """Menghapus siswa berdasarkan ID atau Nama atau NIS dari database Neon PostgreSQL"""
+    """Menghapus siswa beserta tagihan (bills), pembayaran (payments), dan absensi terkait di Neon PostgreSQL."""
     conn = create_new_connection()
     try:
+        _ensure_billing_tables_and_seed(conn)
         with conn.cursor() as cur:
             s_id = None
+            s_name = None
             if isinstance(identifier, int) or (isinstance(identifier, str) and identifier.isdigit()):
-                s_id = int(identifier)
-            else:
-                cur.execute("SELECT id FROM students WHERE nis = %s OR name = %s LIMIT 1;", (identifier, identifier))
+                cur.execute("SELECT id, name FROM students WHERE id = %s LIMIT 1;", (int(identifier),))
                 res = cur.fetchone()
                 if res:
-                    s_id = res[0]
+                    s_id, s_name = res[0], res[1]
+            else:
+                cur.execute(
+                    "SELECT id, name FROM students WHERE nis = %s OR LOWER(TRIM(name)) = LOWER(TRIM(%s)) LIMIT 1;",
+                    (str(identifier).strip(), str(identifier).strip()),
+                )
+                res = cur.fetchone()
+                if res:
+                    s_id, s_name = res[0], res[1]
 
             if s_id is not None:
-                try:
-                    cur.execute("UPDATE bills SET student_id = NULL WHERE student_id = %s;", (s_id,))
-                except Exception:
-                    pass
+                # Hapus payments & bills milik siswa ini (termasuk tagihan lama yang student_id-nya masih NULL)
+                if s_name:
+                    cur.execute(
+                        """
+                        DELETE FROM payments
+                        WHERE bill_id IN (
+                            SELECT id FROM bills
+                            WHERE student_id = %s
+                               OR (student_id IS NULL AND LOWER(TRIM(student_name)) = LOWER(TRIM(%s)))
+                        );
+                        """,
+                        (s_id, s_name),
+                    )
+                    cur.execute(
+                        """
+                        DELETE FROM bills
+                        WHERE student_id = %s
+                           OR (student_id IS NULL AND LOWER(TRIM(student_name)) = LOWER(TRIM(%s)));
+                        """,
+                        (s_id, s_name),
+                    )
+                else:
+                    cur.execute("DELETE FROM payments WHERE bill_id IN (SELECT id FROM bills WHERE student_id = %s);", (s_id,))
+                    cur.execute("DELETE FROM bills WHERE student_id = %s;", (s_id,))
+
                 try:
                     cur.execute("DELETE FROM attendances WHERE student_id = %s;", (s_id,))
                 except Exception:
@@ -2160,11 +2245,12 @@ class StandbyHandler(SimpleHTTPRequestHandler):
             if target:
                 try:
                     success = delete_student(target)
-                    try:
-                        sync_siswa_ke_html()
-                    except Exception:
-                        pass
-                    print(f"[{time.strftime('%H:%M:%S')}] 🗑️ Siswa '{target}' dihapus dari Neon PostgreSQL.")
+                    for sync_fn in (sync_siswa_ke_html, sync_tagihan_ke_html, sync_pembayaran_ke_html):
+                        try:
+                            sync_fn()
+                        except Exception:
+                            pass
+                    print(f"[{time.strftime('%H:%M:%S')}] 🗑️ Siswa '{target}' beserta tagihan & pembayarannya dihapus dari Neon PostgreSQL.")
                     self._send_json(200, {"success": success, "message": f"Siswa '{target}' dihapus"})
                 except Exception as e:
                     self._send_json(500, {"success": False, "error": str(e)})
