@@ -648,6 +648,257 @@ update_schedule = update_room_schedule
 
 
 # =============================================================================
+# 2C2. FUNGSI PENGELOLAAN KELOMPOK BELAJAR & ANGGOTA (CRUD)
+# =============================================================================
+
+def _ensure_study_group_tables(conn):
+    """Memastikan tabel study_group_members tersedia dan relasi cascade aktif."""
+    with conn.cursor() as cur:
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS study_group_members (
+                id SERIAL PRIMARY KEY,
+                study_group_id INTEGER REFERENCES study_groups(id) ON DELETE CASCADE,
+                student_id INTEGER REFERENCES students(id) ON DELETE CASCADE,
+                is_inhal BOOLEAN DEFAULT FALSE,
+                source_day VARCHAR(30),
+                target_day VARCHAR(30),
+                notes TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (study_group_id, student_id)
+            );
+        """)
+        _ensure_cascade_fk(cur, "study_group_members", "study_group_id", "study_groups", "fk_sgm_group_cascade")
+        _ensure_cascade_fk(cur, "study_group_members", "student_id", "students", "fk_sgm_student_cascade")
+    conn.commit()
+
+
+def get_study_groups():
+    """Mengambil seluruh kelompok belajar dari study_groups beserta tutor, ruang, jadwal, dan anggotanya."""
+    conn = create_new_connection()
+    try:
+        _ensure_study_group_tables(conn)
+        group_query = """
+            SELECT
+                sg.id AS id,
+                sg.name AS name,
+                sg.program_id,
+                sg.tutor_id,
+                sg.room_id,
+                COALESCE(p.name, sg.name, '-') AS program_name,
+                COALESCE(p.level, '-') AS program_level,
+                COALESCE(t.name, '-') AS tutor_name,
+                COALESCE(t.specialty, '') AS tutor_specialty,
+                COALESCE(r.name, '-') AS room_name,
+                COALESCE(NULLIF(r.capacity, 0), 5) AS room_capacity
+            FROM study_groups sg
+            LEFT JOIN programs p ON sg.program_id = p.id
+            LEFT JOIN tutors t ON sg.tutor_id = t.id
+            LEFT JOIN rooms r ON sg.room_id = r.id
+            ORDER BY sg.id ASC;
+        """
+        member_query = """
+            SELECT
+                sgm.id AS member_id,
+                sgm.study_group_id,
+                sgm.student_id,
+                st.name AS student_name,
+                COALESCE(sgm.is_inhal, FALSE) AS is_inhal,
+                sgm.source_day,
+                sgm.target_day,
+                sgm.notes
+            FROM study_group_members sgm
+            JOIN students st ON sgm.student_id = st.id
+            ORDER BY sgm.id ASC;
+        """
+        sched_query = """
+            SELECT id AS schedule_id, study_group_id, day, start_time, end_time
+            FROM schedules
+            ORDER BY id ASC;
+        """
+        if PSYCOPG_V3:
+            with conn.cursor(row_factory=dict_row) as cur:
+                cur.execute(group_query)
+                groups = list(cur.fetchall())
+                cur.execute(member_query)
+                members = list(cur.fetchall())
+                cur.execute(sched_query)
+                scheds = list(cur.fetchall())
+        else:
+            with conn.cursor(cursor_factory=psycopg.extras.RealDictCursor) as cur:
+                cur.execute(group_query)
+                groups = [dict(r) for r in cur.fetchall()]
+                cur.execute(member_query)
+                members = [dict(r) for r in cur.fetchall()]
+                cur.execute(sched_query)
+                scheds = [dict(r) for r in cur.fetchall()]
+
+        members_by_group = {}
+        for m in members:
+            members_by_group.setdefault(m["study_group_id"], []).append({
+                "member_id": int(m["member_id"]),
+                "study_group_id": int(m["study_group_id"]),
+                "student_id": int(m["student_id"]),
+                "student_name": str(m["student_name"]),
+                "is_inhal": bool(m.get("is_inhal")),
+                "source_day": m.get("source_day") or "",
+                "target_day": m.get("target_day") or "",
+                "notes": m.get("notes") or "",
+            })
+
+        scheds_by_group = {}
+        for s in scheds:
+            scheds_by_group.setdefault(s["study_group_id"], []).append({
+                "schedule_id": int(s["schedule_id"]),
+                "day": str(s["day"]),
+                "start_time": str(s["start_time"]),
+                "end_time": str(s["end_time"]),
+            })
+
+        result = []
+        for g in groups:
+            gid = int(g["id"])
+            g_scheds = scheds_by_group.get(gid, [])
+            sched_text = ", ".join(f"{s['day']} {s['start_time']}–{s['end_time']}" for s in g_scheds)
+            cap = int(g.get("room_capacity") or 5)
+            result.append({
+                "id": gid,
+                "name": str(g["name"]),
+                "program_id": g.get("program_id"),
+                "program_name": str(g.get("program_name") or "-"),
+                "program_level": str(g.get("program_level") or "-"),
+                "tutor_id": g.get("tutor_id"),
+                "tutor_name": str(g.get("tutor_name") or "-"),
+                "tutor_specialty": str(g.get("tutor_specialty") or ""),
+                "room_id": g.get("room_id"),
+                "room_name": str(g.get("room_name") or "-"),
+                "capacity": cap if cap > 0 else 5,
+                "members": members_by_group.get(gid, []),
+                "schedules": g_scheds,
+                "schedule_summary": sched_text or "Belum dijadwalkan",
+            })
+        return result
+    finally:
+        conn.close()
+
+
+def add_study_group(name, program_id, tutor_id=None, room_id=None):
+    """Menambahkan kelompok belajar baru ke tabel study_groups di Neon PostgreSQL."""
+    clean_name = str(name or "").strip()
+    if not clean_name:
+        raise ValueError("Nama kelompok belajar wajib diisi.")
+
+    conn = create_new_connection()
+    try:
+        _ensure_study_group_tables(conn)
+        with conn.cursor() as cur:
+            _check_tutor_specialty(cur, program_id, tutor_id)
+            cur.execute(
+                """
+                INSERT INTO study_groups (name, program_id, tutor_id, room_id)
+                VALUES (%s, %s, %s, %s)
+                RETURNING id;
+                """,
+                (
+                    clean_name,
+                    int(program_id) if program_id else None,
+                    int(tutor_id) if tutor_id else None,
+                    int(room_id) if room_id else None,
+                ),
+            )
+            new_id = cur.fetchone()[0]
+        conn.commit()
+        return new_id
+    finally:
+        conn.close()
+
+
+def delete_study_group(group_id):
+    """Menghapus kelompok belajar beserta keanggotaan & jadwal terkait di Neon PostgreSQL."""
+    if not group_id:
+        raise ValueError("ID kelompok belajar wajib diisi.")
+    conn = create_new_connection()
+    try:
+        _ensure_study_group_tables(conn)
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM study_group_members WHERE study_group_id = %s;", (int(group_id),))
+            cur.execute("DELETE FROM schedules WHERE study_group_id = %s;", (int(group_id),))
+            cur.execute("DELETE FROM study_groups WHERE id = %s;", (int(group_id),))
+            deleted = cur.rowcount > 0
+        conn.commit()
+        return deleted
+    finally:
+        conn.close()
+
+
+def add_study_group_member(group_id, student_id, is_inhal=False, source_day=None, target_day=None, notes=None):
+    """Menambahkan siswa ke kelompok belajar dengan validasi kuota ruang & duplikat."""
+    if not group_id or not student_id:
+        raise ValueError("Kelompok dan siswa wajib dipilih.")
+
+    conn = create_new_connection()
+    try:
+        _ensure_study_group_tables(conn)
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT sg.name, COALESCE(NULLIF(r.capacity, 0), 5) AS cap
+                FROM study_groups sg
+                LEFT JOIN rooms r ON sg.room_id = r.id
+                WHERE sg.id = %s;
+                """,
+                (int(group_id),),
+            )
+            grow = cur.fetchone()
+            if not grow:
+                raise ValueError("Kelompok belajar tidak ditemukan.")
+            grp_name, capacity = grow[0], int(grow[1] or 5)
+
+            cur.execute(
+                "SELECT id FROM study_group_members WHERE study_group_id = %s AND student_id = %s;",
+                (int(group_id), int(student_id)),
+            )
+            if cur.fetchone():
+                raise ValueError("Siswa sudah terdaftar di kelompok ini!")
+
+            cur.execute("SELECT COUNT(*) FROM study_group_members WHERE study_group_id = %s;", (int(group_id),))
+            count = int(cur.fetchone()[0] or 0)
+            if count >= capacity:
+                raise ValueError(
+                    f"Kelompok '{grp_name}' sudah penuh ({count}/{capacity} siswa). Anggota baru tidak dapat ditambahkan!"
+                )
+
+            cur.execute(
+                """
+                INSERT INTO study_group_members (study_group_id, student_id, is_inhal, source_day, target_day, notes)
+                VALUES (%s, %s, %s, %s, %s, %s)
+                RETURNING id;
+                """,
+                (int(group_id), int(student_id), bool(is_inhal), source_day, target_day, notes),
+            )
+            member_id = cur.fetchone()[0]
+        conn.commit()
+        return member_id
+    finally:
+        conn.close()
+
+
+def remove_study_group_member(member_id):
+    """Mengeluarkan anggota siswa dari kelompok belajar."""
+    if not member_id:
+        raise ValueError("ID anggota wajib diisi.")
+    conn = create_new_connection()
+    try:
+        _ensure_study_group_tables(conn)
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM study_group_members WHERE id = %s;", (int(member_id),))
+            deleted = cur.rowcount > 0
+        conn.commit()
+        return deleted
+    finally:
+        conn.close()
+
+
+# =============================================================================
 # 2D. FUNGSI PENGELOLAAN DATA TAGIHAN & PEMBAYARAN (CRUD)
 # =============================================================================
 
@@ -2421,6 +2672,91 @@ class StandbyHandler(SimpleHTTPRequestHandler):
                     self._send_json(500, {"success": False, "error": str(e)})
                 return
             self._send_json(400, {"success": False, "error": "ID atau nama siswa tidak ditemukan"})
+            return
+
+        # 8. Endpoint CRUD Kelompok Belajar & Anggota (kelompok_belajar.html)
+        elif parsed.path == '/api/kelompok/list':
+            try:
+                self._send_json(200, {
+                    "success": True,
+                    "groups": get_study_groups(),
+                    "students": get_students(),
+                    "programs": get_programs(),
+                    "tutors": get_tutors(),
+                    "rooms": get_rooms(),
+                    "schedules": get_all_schedules(),
+                })
+            except Exception as e:
+                self._send_json(500, {"success": False, "error": str(e)})
+            return
+
+        elif parsed.path == '/api/kelompok/tambah':
+            params = parse_qs(parsed.query)
+            name = params.get('name', [''])[0].strip()
+            program_id = params.get('program_id', [None])[0]
+            tutor_id = params.get('tutor_id', [None])[0]
+            room_id = params.get('room_id', [None])[0]
+            try:
+                new_id = add_study_group(
+                    name,
+                    int(program_id) if program_id and str(program_id).isdigit() else None,
+                    int(tutor_id) if tutor_id and str(tutor_id).isdigit() else None,
+                    int(room_id) if room_id and str(room_id).isdigit() else None,
+                )
+                self._send_json(200, {"success": True, "id": new_id})
+            except ValueError as e:
+                self._send_json(400, {"success": False, "error": str(e)})
+            except Exception as e:
+                self._send_json(500, {"success": False, "error": str(e)})
+            return
+
+        elif parsed.path == '/api/kelompok/hapus':
+            params = parse_qs(parsed.query)
+            group_id = params.get('id', [None])[0]
+            if not group_id or not str(group_id).isdigit():
+                self._send_json(400, {"success": False, "error": "id kelompok tidak valid"})
+                return
+            try:
+                success = delete_study_group(int(group_id))
+                sync_jadwal_ke_html()
+                self._send_json(200, {"success": success})
+            except Exception as e:
+                self._send_json(500, {"success": False, "error": str(e)})
+            return
+
+        elif parsed.path == '/api/kelompok/anggota/tambah':
+            params = parse_qs(parsed.query)
+            group_id = params.get('group_id', [None])[0]
+            student_id = params.get('student_id', [None])[0]
+            is_inhal = str(params.get('is_inhal', ['false'])[0]).lower() in ('true', '1', 'yes')
+            source_day = params.get('source_day', [None])[0]
+            target_day = params.get('target_day', [None])[0]
+            try:
+                mid = add_study_group_member(
+                    int(group_id) if group_id and str(group_id).isdigit() else None,
+                    int(student_id) if student_id and str(student_id).isdigit() else None,
+                    is_inhal=is_inhal,
+                    source_day=source_day,
+                    target_day=target_day,
+                )
+                self._send_json(200, {"success": True, "id": mid})
+            except ValueError as e:
+                self._send_json(400, {"success": False, "error": str(e)})
+            except Exception as e:
+                self._send_json(500, {"success": False, "error": str(e)})
+            return
+
+        elif parsed.path == '/api/kelompok/anggota/hapus':
+            params = parse_qs(parsed.query)
+            member_id = params.get('id', [None])[0]
+            if not member_id or not str(member_id).isdigit():
+                self._send_json(400, {"success": False, "error": "id anggota tidak valid"})
+                return
+            try:
+                success = remove_study_group_member(int(member_id))
+                self._send_json(200, {"success": success})
+            except Exception as e:
+                self._send_json(500, {"success": False, "error": str(e)})
             return
 
         # 8. Default: sajikan file HTML/CSS/JS

@@ -2947,54 +2947,34 @@ elif menu == "Siswa dan Wali":
 # 3H. KONTEN UTAMA: HALAMAN KELOMPOK BELAJAR & KONSULTASI JADWAL PENGGANTI (INHAL)
 # =============================================================================
 elif menu == "Kelompok Belajar":
-    # 1. Inisialisasi State Kelompok & Inhal jika belum ada
-    if "kelompok_state" not in st.session_state:
-        st.session_state["kelompok_state"] = {
-            "matematika": [
-                {"name": "Dimas Aditya", "isInhal": False},
-                {"name": "Fikri Ramadhan", "isInhal": False},
-                {"name": "Citra Maharani", "isInhal": False},
-            ],
-            "calistung": [
-                {"name": "Alya Putri", "isInhal": False},
-                {"name": "Eka Lestari", "isInhal": False},
-            ],
-            "ipa": [
-                {"name": "Bagas Pratama", "isInhal": False},
-                {"name": "Gita Permata", "isInhal": False},
-            ],
-        }
-    if "inhal_records" not in st.session_state:
-        st.session_state["inhal_records"] = []
     if "inhal_search_result" not in st.session_state:
         st.session_state["inhal_search_result"] = None
 
-    # Ambil daftar siswa dan program dari database jika tersedia
-    student_names = ["Bagas Pratama", "Ahmad Farhan", "Dimas Aditya", "Alya Putri", "Citra Maharani", "Eka Lestari"]
+    # Ambil data dinamis dari database Neon PostgreSQL
+    db_students, db_progs, db_tutors, db_rooms, db_groups, all_schedules = [], [], [], [], [], []
+    kelompok_load_err = None
     try:
         db_students = database.get_students()
-        if db_students:
-            student_names = [str(s["name"]) for s in db_students]
-    except Exception:
-        pass
-
-    programs_list = ["Matematika SMP", "Calistung", "IPA Terpadu", "Persiapan UTBK", "Matematika SD"]
-    try:
         db_progs = database.get_programs()
-        if db_progs:
-            programs_list = [str(p["name"]) for p in db_progs]
-    except Exception:
-        pass
+        db_tutors = database.get_tutors()
+        db_rooms = database.get_rooms()
+        db_groups = database.get_study_groups()
+        all_schedules = database.get_all_schedules()
+    except Exception as e:
+        kelompok_load_err = e
 
     # TOP HEADER
     st.markdown("""
         <div class="top-header">
             <div>
                 <h1 class="page-title">Kelompok Belajar & Konsultasi Jadwal Pengganti</h1>
-                <p class="page-subtitle">Pencocokan ruangan dan jadwal bebas bentrok untuk siswa yang berhalangan hadir (inhal) serta manajemen kuota kelompok (maks. 5 siswa).</p>
+                <p class="page-subtitle">Kelola kelompok belajar dari database Neon beserta kuota ruangan dan pencocokan jadwal siswa pengganti (inhal).</p>
             </div>
         </div>
     """, unsafe_allow_html=True)
+
+    if kelompok_load_err is not None:
+        st.error(f"Gagal memuat data kelompok belajar dari Neon PostgreSQL: {kelompok_load_err}")
 
     # CARD 1: FORM KONSULTASI SISWA & PENCOCOKAN JADWAL PENGGANTI (ANTI-BENTROK)
     with st.container(border=True):
@@ -3009,276 +2989,355 @@ elif menu == "Kelompok Belajar":
                 </span>
             </div>
             <p style="font-size: 13.5px; color: #64748b; margin-bottom: 18px;">
-                <strong>Studi Kasus:</strong> Siswa A tidak masuk hari <strong>Senin</strong> (misal sakit). Di hari <strong>Selasa</strong>, siswa & orang tua berkonsultasi ke admin untuk mencocokkan jadwal dan ruangan pengganti agar tidak ketinggalan materi dan <strong>tidak bentrok</strong> dengan kelas yang akan dimulai di hari Selasa.
+                <strong>Studi Kasus:</strong> Siswa berhalangan hadir di hari asalnya. Admin mencocokkan kelompok program yang sama serta ketersediaan ruang &amp; kuota di hari pengganti tanpa bentrok jadwal.
             </p>
         """, unsafe_allow_html=True)
 
         with st.form("form_konsultasi_inhal"):
             c1, c2, c3, c4 = st.columns([3, 3, 2, 2])
             with c1:
-                sel_siswa = st.selectbox("Nama siswa", student_names, index=0 if "Bagas Pratama" in student_names else 0)
+                if db_students:
+                    sel_siswa_obj = st.selectbox(
+                        "Nama siswa",
+                        db_students,
+                        format_func=lambda s: f"{s['name']} ({s.get('level') or '-'})",
+                    )
+                else:
+                    sel_siswa_obj = None
+                    st.text_input("Nama siswa", value="Belum ada data siswa", disabled=True)
             with c2:
-                sel_program = st.selectbox("Materi yang terlewat", programs_list, index=0 if "Matematika SMP" in programs_list else 0)
+                if db_progs:
+                    sel_prog_inhal = st.selectbox(
+                        "Materi yang terlewat",
+                        db_progs,
+                        format_func=lambda p: f"{p['name']} ({p.get('level') or '-'})",
+                    )
+                else:
+                    sel_prog_inhal = None
+                    st.text_input("Materi yang terlewat", value="Belum ada data program", disabled=True)
             with c3:
                 sel_hari_asal = st.selectbox("Hari absen", ["Senin (Sakit)", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"], index=0)
             with c4:
-                sel_hari_tujuan = st.selectbox("Cari jadwal di hari", ["Selasa (Hari Ini)", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"], index=0)
+                sel_hari_tujuan = st.selectbox("Cari jadwal di hari", ["Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu", "Senin"], index=0)
 
             btn_cek_ruang = st.form_submit_button("Cocokkan Ruang & Cek Bentrok", type="primary", use_container_width=True)
 
             if btn_cek_ruang:
-                st.session_state["inhal_search_result"] = {
-                    "siswa": sel_siswa,
-                    "program": sel_program,
-                    "hari_asal": sel_hari_asal.split()[0],
-                    "hari_tujuan": sel_hari_tujuan.split()[0],
-                }
+                if not sel_siswa_obj or not sel_prog_inhal:
+                    st.warning("Pastikan data siswa dan program sudah tersedia di database Neon.")
+                else:
+                    st.session_state["inhal_search_result"] = {
+                        "student_id": sel_siswa_obj["id"],
+                        "siswa": sel_siswa_obj["name"],
+                        "program_id": sel_prog_inhal["id"],
+                        "program": sel_prog_inhal["name"],
+                        "hari_asal": sel_hari_asal.split()[0],
+                        "hari_tujuan": sel_hari_tujuan.split()[0],
+                    }
 
-        # TAMPILKAN HASIL PENCOCOKAN JIKA ADA PENCARIAN
+        # TAMPILKAN HASIL PENCOCOKAN DINAMIS DARI NEON
         inhal_search = st.session_state.get("inhal_search_result")
         if inhal_search:
             st.markdown(f"""
                 <div style="margin-top: 18px; padding-top: 14px; border-top: 1.5px solid #edf2f7;">
                     <div style="font-size: 14.5px; font-weight: 700; color: #1e293b; margin-bottom: 12px;">
-                        🎯 Hasil Pengecekan Ruangan & Kelas di Hari <span style="color: #1e50bb;">{inhal_search['hari_tujuan']}</span> untuk Siswa <strong>{html.escape(inhal_search['siswa'])}</strong>:
+                        🎯 Hasil Pengecekan Kelompok &amp; Ruang di Hari <span style="color: #1e50bb;">{html.escape(inhal_search['hari_tujuan'])}</span> untuk Siswa <strong>{html.escape(inhal_search['siswa'])}</strong>:
                     </div>
                 </div>
             """, unsafe_allow_html=True)
 
-            # Hitung ketersediaan kelompok terkait
-            prog_name = inhal_search["program"]
-            target_key = "matematika"
-            target_group_name = "Matematika SMP · Kelompok 1"
-            ruang_name = "Ruang Alpha (Lt. 1)"
-            jam_str = "15:30 – 17:00"
-            tutor_name = "Kak Rina Wijaya"
+            matching_groups = [
+                g for g in db_groups
+                if g.get("program_id") == inhal_search["program_id"]
+                or database.tutor_matches_program(g.get("program_name"), inhal_search["program"])
+            ]
 
-            if "calistung" in prog_name.lower():
-                target_key = "calistung"
-                target_group_name = "Calistung · Kelompok 1"
-                ruang_name = "Ruang Beta (Lt. 1)"
-                tutor_name = "Kak Yoga Saputra"
-            elif "ipa" in prog_name.lower():
-                target_key = "ipa"
-                target_group_name = "IPA Terpadu · Kelompok 1"
-                ruang_name = "Ruang Alpha (Lt. 1)"
-                jam_str = "17:15 – 18:45"
-                tutor_name = "Kak Fajar Nugroho"
+            if not matching_groups:
+                st.info(
+                    f"Belum ada kelompok belajar untuk program **{inhal_search['program']}**. "
+                    "Buat kelompok baru di form **+ Buat Kelompok Belajar Baru** di bawah terlebih dahulu."
+                )
+            else:
+                for g in matching_groups:
+                    cap = int(g.get("capacity") or 5)
+                    mems = g.get("members") or []
+                    sisa_kursi = cap - len(mems)
+                    day_scheds = [
+                        s for s in (g.get("schedules") or [])
+                        if s["day"].strip().lower() == inhal_search["hari_tujuan"].strip().lower()
+                    ]
+                    jam_display = (
+                        ", ".join(f"{s['start_time']}–{s['end_time']}" for s in day_scheds)
+                        if day_scheds else g.get("schedule_summary") or "Belum dijadwalkan"
+                    )
+                    already_in = any(m["student_id"] == inhal_search["student_id"] for m in mems)
 
-            current_mems = st.session_state["kelompok_state"].get(target_key, [])
-            sisa_kursi = 5 - len(current_mems)
-
-            # OPSI 1: KELAS PARALEL REGULER
-            with st.container(border=True):
-                col_info, col_act = st.columns([4, 1.8])
-                with col_info:
-                    if sisa_kursi > 0:
-                        st.markdown(f"""
-                            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
-                                <strong style="font-size: 15px; color: #1e293b;">{target_group_name} ({inhal_search['hari_tujuan']})</strong>
-                                <span style="background-color: #dcfce7; color: #15803d; font-size: 11.5px; font-weight: 700; padding: 2px 9px; border-radius: 9999px;">
-                                    ✓ Aman · Tidak Bentrok
-                                </span>
-                            </div>
-                            <div style="font-size: 13.5px; color: #64748b; margin-bottom: 4px;">
-                                📍 <strong>{ruang_name}</strong> · ⏰ <strong>{jam_str}</strong> · 👨‍🏫 Tutor: <strong>{tutor_name}</strong>
-                            </div>
-                            <div style="font-size: 13px; color: #15803d;">
-                                Ruangan dan tutor tidak bentrok dengan jadwal lain di hari {inhal_search['hari_tujuan']}. Sisa kuota: <strong>{sisa_kursi} kursi</strong> (muat untuk siswa inhal).
-                            </div>
-                        """, unsafe_allow_html=True)
-                    else:
-                        st.markdown(f"""
-                            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
-                                <strong style="font-size: 15px; color: #1e293b;">{target_group_name}</strong>
-                                <span style="background-color: #fee2e2; color: #dc2626; font-size: 11.5px; font-weight: 700; padding: 2px 9px; border-radius: 9999px;">
-                                    ⚠️ Kuota Penuh (5/5)
-                                </span>
-                            </div>
-                            <div style="font-size: 13.5px; color: #dc2626;">
-                                Kelompok ini sudah penuh 5/5 siswa. Silakan pilih opsi ruang cadangan di bawah.
-                            </div>
-                        """, unsafe_allow_html=True)
-
-                with col_act:
-                    if sisa_kursi > 0:
-                        if st.button("Daftarkan ke Kelas Ini", key="btn_daftar_inhal_1", type="primary", use_container_width=True):
-                            # Masukkan ke kelompok
-                            siswa_obj = {
-                                "name": inhal_search["siswa"],
-                                "isInhal": True,
-                                "hariAsal": inhal_search["hari_asal"],
-                                "hariTujuan": inhal_search["hari_tujuan"],
-                                "ruang": ruang_name,
-                            }
-                            # Cek duplikat
-                            already_in = any(m["name"].lower() == inhal_search["siswa"].lower() for m in current_mems)
-                            if already_in:
-                                st.warning(f"Siswa '{inhal_search['siswa']}' sudah terdaftar di kelompok ini.")
+                    with st.container(border=True):
+                        col_info, col_act = st.columns([4, 1.8])
+                        with col_info:
+                            if sisa_kursi > 0 and not already_in:
+                                st.markdown(f"""
+                                    <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
+                                        <strong style="font-size: 15px; color: #1e293b;">{html.escape(g['name'])} ({html.escape(inhal_search['hari_tujuan'])})</strong>
+                                        <span style="background-color: #dcfce7; color: #15803d; font-size: 11.5px; font-weight: 700; padding: 2px 9px; border-radius: 9999px;">
+                                            ✓ Tersedia · {len(mems)}/{cap} siswa
+                                        </span>
+                                    </div>
+                                    <div style="font-size: 13.5px; color: #64748b; margin-bottom: 4px;">
+                                        📍 <strong>{html.escape(g['room_name'])}</strong> · ⏰ <strong>{html.escape(jam_display)}</strong> · 👨‍🏫 Tutor: <strong>{html.escape(g['tutor_name'])}</strong>
+                                    </div>
+                                    <div style="font-size: 13px; color: #15803d;">
+                                        Sisa kuota: <strong>{sisa_kursi} kursi</strong> (muat untuk siswa inhal).
+                                    </div>
+                                """, unsafe_allow_html=True)
+                            elif already_in:
+                                st.markdown(f"""
+                                    <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
+                                        <strong style="font-size: 15px; color: #1e293b;">{html.escape(g['name'])}</strong>
+                                        <span style="background-color: #e0f2fe; color: #0369a1; font-size: 11.5px; font-weight: 700; padding: 2px 9px; border-radius: 9999px;">
+                                            Sudah Terdaftar ({len(mems)}/{cap})
+                                        </span>
+                                    </div>
+                                    <div style="font-size: 13.5px; color: #64748b;">
+                                        Siswa sudah menjadi anggota pada kelompok ini.
+                                    </div>
+                                """, unsafe_allow_html=True)
                             else:
-                                current_mems.append(siswa_obj)
-                                st.session_state["kelompok_state"][target_key] = current_mems
-                                st.session_state["inhal_records"].insert(0, {
-                                    "student": inhal_search["siswa"],
-                                    "program": inhal_search["program"],
-                                    "hariAsal": inhal_search["hari_asal"],
-                                    "hariTujuan": inhal_search["hari_tujuan"],
-                                    "jam": jam_str,
-                                    "ruang": ruang_name,
-                                    "tutor": tutor_name,
-                                    "groupKey": target_key,
-                                })
-                                st.toast(f"✓ Siswa '{inhal_search['siswa']}' berhasil dijadwalkan ke {ruang_name} tanpa bentrok!", icon="🎉")
-                                st.rerun()
+                                st.markdown(f"""
+                                    <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
+                                        <strong style="font-size: 15px; color: #1e293b;">{html.escape(g['name'])}</strong>
+                                        <span style="background-color: #fee2e2; color: #dc2626; font-size: 11.5px; font-weight: 700; padding: 2px 9px; border-radius: 9999px;">
+                                            ⚠️ Kuota Penuh ({len(mems)}/{cap})
+                                        </span>
+                                    </div>
+                                    <div style="font-size: 13.5px; color: #dc2626;">
+                                        Kelompok ini sudah mencapai kapasitas ruang ({cap}/{cap} siswa). Buat kelompok baru jika ingin menampung siswa tambahan.
+                                    </div>
+                                """, unsafe_allow_html=True)
 
-            # OPSI 2: RUANG CADANGAN KOSONG
-            with st.container(border=True):
-                col_info2, col_act2 = st.columns([4, 1.8])
-                with col_info2:
-                    st.markdown(f"""
-                        <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
-                            <strong style="font-size: 15px; color: #1e293b;">Sesi Inhal Mandiri di Ruang Beta</strong>
-                            <span style="background-color: #dcfce7; color: #15803d; font-size: 11.5px; font-weight: 700; padding: 2px 9px; border-radius: 9999px;">
-                                ✓ Ruang Kosong · Aman
-                            </span>
-                        </div>
-                        <div style="font-size: 13.5px; color: #64748b; margin-bottom: 4px;">
-                            📍 <strong>Ruang Beta (Lt. 1)</strong> · ⏰ <strong>17:15 – 18:45</strong> · 👨‍🏫 Tutor: <strong>Kak Budi Santoso</strong>
-                        </div>
-                        <div style="font-size: 13px; color: #1e50bb;">
-                            Ruang Beta tidak digunakan di jam ini pada hari {inhal_search['hari_tujuan']}. Sangat cocok untuk sesi inhal privat bebas bentrok.
-                        </div>
-                    """, unsafe_allow_html=True)
-                with col_act2:
-                    if st.button("Buka Sesi Ruang Beta", key="btn_daftar_inhal_2", use_container_width=True):
-                        cal_mems = st.session_state["kelompok_state"].get("calistung", [])
-                        if len(cal_mems) < 5:
-                            cal_mems.append({
-                                "name": inhal_search["siswa"],
-                                "isInhal": True,
-                                "hariAsal": inhal_search["hari_asal"],
-                                "hariTujuan": inhal_search["hari_tujuan"],
-                                "ruang": "Ruang Beta (Lt. 1)",
-                            })
-                            st.session_state["kelompok_state"]["calistung"] = cal_mems
-                            st.session_state["inhal_records"].insert(0, {
-                                "student": inhal_search["siswa"],
-                                "program": inhal_search["program"],
-                                "hariAsal": inhal_search["hari_asal"],
-                                "hariTujuan": inhal_search["hari_tujuan"],
-                                "jam": "17:15 – 18:45",
-                                "ruang": "Ruang Beta (Lt. 1)",
-                                "tutor": "Kak Budi Santoso",
-                                "groupKey": "calistung",
-                            })
-                            st.toast(f"✓ Sesi inhal di Ruang Beta untuk '{inhal_search['siswa']}' berhasil dijadwalkan!", icon="🎉")
-                            st.rerun()
+                        with col_act:
+                            if sisa_kursi > 0 and not already_in:
+                                if st.button("Daftarkan ke Kelas Ini", key=f"btn_daftar_inhal_{g['id']}", type="primary", use_container_width=True):
+                                    try:
+                                        database.add_study_group_member(
+                                            g["id"],
+                                            inhal_search["student_id"],
+                                            is_inhal=True,
+                                            source_day=inhal_search["hari_asal"],
+                                            target_day=inhal_search["hari_tujuan"],
+                                        )
+                                        st.toast(f"✓ Siswa '{inhal_search['siswa']}' dijadwalkan ke {g['name']}!", icon="🎉")
+                                        st.rerun()
+                                    except ValueError as ve:
+                                        st.warning(f"⚠️ {ve}")
+                                    except Exception as e:
+                                        st.error(f"Gagal mendaftarkan siswa inhal: {e}")
 
-            # OPSI 3: SIMULASI BENTROK JADWAL
-            with st.container(border=True):
-                col_info3, col_act3 = st.columns([4, 1.8])
-                with col_info3:
-                    st.markdown(f"""
-                        <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
-                            <strong style="font-size: 15px; color: #94a3b8;">Ruang Alpha (Sesi Sore)</strong>
-                            <span style="background-color: #fee2e2; color: #b91c1c; font-size: 11.5px; font-weight: 700; padding: 2px 9px; border-radius: 9999px;">
-                                ✗ Bentrok Ruangan
-                            </span>
-                        </div>
-                        <div style="font-size: 13.5px; color: #dc2626;">
-                            JADWAL BENTROK: Ruang Alpha di jam 17:15–18:45 sudah digunakan oleh kelas reguler lain. Sistem melarang penempatan di jam ini.
-                        </div>
-                    """, unsafe_allow_html=True)
-                with col_act3:
-                    st.button("Tidak Tersedia", key="btn_daftar_inhal_3", disabled=True, use_container_width=True)
+            # Tampilkan ringkasan jadwal terisi di hari tujuan (cek bentrok riil dari schedules)
+            busy_on_day = [
+                s for s in all_schedules
+                if str(s.get("day") or "").strip().lower() == inhal_search["hari_tujuan"].strip().lower()
+            ]
+            if busy_on_day:
+                busy_desc = " · ".join(
+                    f"{s.get('room_name')} ({s.get('start_time')}–{s.get('end_time')}: {s.get('program_name')})"
+                    for s in busy_on_day
+                )
+                st.caption(f"Jadwal aktif di hari {inhal_search['hari_tujuan']}: {busy_desc}")
 
-    # CARD 2: FORM TAMBAH SISWA REGULER KE KELOMPOK
+    # CARD 2A: FORM BUAT KELOMPOK BELAJAR BARU (DINAMIS KE TABEL study_groups)
+    with st.container(border=True):
+        st.markdown('<div class="form-card-marker"></div>', unsafe_allow_html=True)
+        st.markdown('<div class="card-heading">+ Buat Kelompok Belajar Baru</div>', unsafe_allow_html=True)
+        g1, g2, g3, g4, g5 = st.columns([2.6, 2.6, 2.4, 2.0, 1.8])
+        with g1:
+            new_group_name = st.text_input("Nama kelompok", placeholder="contoh: FONKA · Kelompok 1", key="new_grp_name")
+        with g2:
+            if db_progs:
+                new_group_prog = st.selectbox(
+                    "Program",
+                    db_progs,
+                    key="new_grp_prog",
+                    format_func=lambda p: f"{p['name']} ({p['level']})",
+                )
+            else:
+                new_group_prog = None
+                st.text_input("Program", value="Belum ada program", disabled=True, key="new_grp_no_prog")
+        with g3:
+            matched_grp_tutors = (
+                [t for t in db_tutors if database.tutor_matches_program(t.get("specialty"), new_group_prog["name"])]
+                if new_group_prog else db_tutors
+            )
+            if matched_grp_tutors:
+                new_group_tutor = st.selectbox(
+                    "Tutor",
+                    matched_grp_tutors,
+                    key="new_grp_tutor",
+                    format_func=lambda t: t["name"],
+                )
+            else:
+                new_group_tutor = None
+                prog_lbl = new_group_prog["name"] if new_group_prog else "program ini"
+                st.text_input("Tutor", value=f"Belum ada tutor {prog_lbl}", disabled=True, key="new_grp_no_tutor")
+        with g4:
+            if db_rooms:
+                new_group_room = st.selectbox(
+                    "Ruang belajar",
+                    db_rooms,
+                    key="new_grp_room",
+                    format_func=lambda r: f"{r['name']} (kap. {r['capacity']})",
+                )
+            else:
+                new_group_room = None
+                st.text_input("Ruang belajar", value="Belum ada ruang", disabled=True, key="new_grp_no_room")
+        with g5:
+            st.markdown('<div style="height: 28px;"></div>', unsafe_allow_html=True)
+            btn_buat_kelompok = st.button("Tambah Kelompok", key="btn_add_study_group", type="primary", use_container_width=True)
+
+        if btn_buat_kelompok:
+            if not new_group_name.strip():
+                st.warning("Nama kelompok wajib diisi.")
+            elif not new_group_prog or not new_group_tutor or not new_group_room:
+                st.warning("Pastikan Program, Tutor yang sesuai bidangnya, dan Ruang belajar tersedia.")
+            else:
+                try:
+                    database.add_study_group(
+                        new_group_name.strip(),
+                        new_group_prog["id"],
+                        new_group_tutor["id"],
+                        new_group_room["id"],
+                    )
+                    st.toast(f"✓ Kelompok '{new_group_name.strip()}' berhasil disimpan ke Neon!", icon="🎉")
+                    st.rerun()
+                except ValueError as ve:
+                    st.warning(f"⚠️ {ve}")
+                except Exception as e:
+                    st.error(f"Gagal menambahkan kelompok: {e}")
+
+    # CARD 2B: FORM TAMBAH SISWA REGULER KE KELOMPOK (DINAMIS DARI NEON)
     with st.form("form_add_reguler_member", clear_on_submit=True):
         st.markdown('<div class="card-heading">Tambah siswa ke kelompok reguler</div>', unsafe_allow_html=True)
         col_grp, col_std, col_btn = st.columns([5, 5, 2])
         with col_grp:
-            sel_target_grp = st.selectbox(
-                "Pilih kelompok",
-                [
-                    ("matematika", "Matematika SMP · Kelompok 1 (Kak Rina Wijaya)"),
-                    ("calistung", "Calistung · Kelompok 1 (Kak Yoga Saputra)"),
-                    ("ipa", "IPA Terpadu · Kelompok 1 (Kak Fajar Nugroho)"),
-                ],
-                format_func=lambda x: x[1],
-            )
+            if db_groups:
+                sel_target_grp = st.selectbox(
+                    "Pilih kelompok",
+                    db_groups,
+                    format_func=lambda g: f"{g['name']} ({g['tutor_name']}) · {len(g['members'])}/{g['capacity']}",
+                )
+            else:
+                sel_target_grp = None
+                st.text_input("Pilih kelompok", value="Belum ada kelompok belajar", disabled=True)
         with col_std:
-            reg_siswa_name = st.selectbox("Pilih siswa", student_names, key="sel_reg_siswa")
+            if db_students:
+                sel_reg_siswa = st.selectbox(
+                    "Pilih siswa",
+                    db_students,
+                    key="sel_reg_siswa",
+                    format_func=lambda s: f"{s['name']} ({s.get('level') or '-'})",
+                )
+            else:
+                sel_reg_siswa = None
+                st.text_input("Pilih siswa", value="Belum ada data siswa", disabled=True)
         with col_btn:
             btn_tambah_reg = st.form_submit_button("Tambahkan", type="primary", use_container_width=True)
 
         if btn_tambah_reg:
-            grp_key = sel_target_grp[0]
-            current_grp_list = st.session_state["kelompok_state"].get(grp_key, [])
-            if len(current_grp_list) >= 5:
-                st.error(f"❌ Sistem Menolak: Kelompok {sel_target_grp[1]} sudah penuh (5/5 siswa). Sesuai aturan, anggota ke-6 tidak dapat ditambahkan!")
-            elif any(m["name"].lower() == reg_siswa_name.lower() for m in current_grp_list):
-                st.warning(f"Siswa '{reg_siswa_name}' sudah terdaftar di kelompok ini!")
+            if not sel_target_grp or not sel_reg_siswa:
+                st.warning("Pastikan kelompok dan siswa sudah tersedia.")
             else:
-                current_grp_list.append({"name": reg_siswa_name, "isInhal": False})
-                st.session_state["kelompok_state"][grp_key] = current_grp_list
-                st.toast(f"✓ Siswa '{reg_siswa_name}' berhasil ditambahkan ke kelompok reguler!", icon="🎉")
-                st.rerun()
+                try:
+                    database.add_study_group_member(sel_target_grp["id"], sel_reg_siswa["id"], is_inhal=False)
+                    st.toast(f"✓ Siswa '{sel_reg_siswa['name']}' berhasil ditambahkan ke {sel_target_grp['name']}!", icon="🎉")
+                    st.rerun()
+                except ValueError as ve:
+                    st.error(f"❌ {ve}")
+                except Exception as e:
+                    st.error(f"Gagal menambahkan anggota: {e}")
 
-    # CARD 3: GRID KARTU KELOMPOK BELAJAR (KUOTA MAKSIMAL 5 SISWA)
-    col_k1, col_k2, col_k3 = st.columns(3)
-    group_configs = [
-        (col_k1, "matematika", "Matematika SMP · Kelompok 1", "Kak Rina Wijaya", "Ruang Alpha (Lt. 1)"),
-        (col_k2, "calistung", "Calistung · Kelompok 1", "Kak Yoga Saputra", "Ruang Beta (Lt. 1)"),
-        (col_k3, "ipa", "IPA Terpadu · Kelompok 1", "Kak Fajar Nugroho", "Ruang Alpha (Lt. 1)"),
-    ]
+    # CARD 3: GRID KARTU KELOMPOK BELAJAR DINAMIS (SESUAI KAPASITAS RUANG)
+    if not db_groups:
+        with st.container(border=True):
+            st.markdown(
+                "<p style='text-align: center; color: #64748b; padding: 24px 20px; margin: 0;'>"
+                "Belum ada kelompok belajar di tabel study_groups. Buat kelompok baru di atas atau melalui halaman Jadwal.</p>",
+                unsafe_allow_html=True,
+            )
+    else:
+        for row_start in range(0, len(db_groups), 3):
+            row_groups = db_groups[row_start:row_start + 3]
+            cols = st.columns(3)
+            for idx_col, g in enumerate(row_groups):
+                with cols[idx_col]:
+                    with st.container(border=True):
+                        mems = g.get("members") or []
+                        count = len(mems)
+                        cap = int(g.get("capacity") or 5)
+                        badge_style = "background-color: #fee2e2; color: #dc2626;" if count >= cap else "background-color: #e0f2fe; color: #0284c7;"
+                        badge_text = f"{count}/{cap} (Penuh)" if count >= cap else f"{count}/{cap}"
 
-    for col, key, title, tutor, room in group_configs:
-        with col:
-            with st.container(border=True):
-                mems = st.session_state["kelompok_state"].get(key, [])
-                count = len(mems)
-                badge_style = "background-color: #fee2e2; color: #dc2626;" if count >= 5 else "background-color: #e0f2fe; color: #0284c7;"
-                badge_text = "5/5 (Penuh)" if count >= 5 else f"{count}/5"
-
-                st.markdown(f"""
-                    <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px;">
-                        <div>
-                            <div style="font-weight: 700; font-size: 15.5px; color: #1e293b;">{title}</div>
-                            <div style="font-size: 12.5px; color: #64748b; margin-top: 2px;">
-                                👨‍🏫 {tutor}<br>📍 {room}
+                        st.markdown(f"""
+                            <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px;">
+                                <div>
+                                    <div style="font-weight: 700; font-size: 15.5px; color: #1e293b;">{html.escape(g['name'])}</div>
+                                    <div style="font-size: 12.5px; color: #64748b; margin-top: 2px;">
+                                        📘 {html.escape(g['program_name'])}<br>
+                                        👨‍🏫 {html.escape(g['tutor_name'])}<br>
+                                        📍 {html.escape(g['room_name'])}<br>
+                                        🕒 {html.escape(g['schedule_summary'])}
+                                    </div>
+                                </div>
+                                <span style="{badge_style} border-radius: 9999px; font-weight: 700; padding: 3px 10px; font-size: 12px; white-space: nowrap;">
+                                    {badge_text}
+                                </span>
                             </div>
-                        </div>
-                        <span style="{badge_style} border-radius: 9999px; font-weight: 700; padding: 3px 10px; font-size: 12px;">
-                            {badge_text}
-                        </span>
-                    </div>
-                    <div style="border-top: 1px solid #f1f5f9; padding-top: 8px; margin-bottom: 8px; font-size: 12px; font-weight: 700; color: #8292a8; letter-spacing: 0.5px;">
-                        ANGGOTA SISWA
-                    </div>
-                """, unsafe_allow_html=True)
+                            <div style="border-top: 1px solid #f1f5f9; padding-top: 8px; margin-bottom: 8px; font-size: 12px; font-weight: 700; color: #8292a8; letter-spacing: 0.5px;">
+                                ANGGOTA SISWA
+                            </div>
+                        """, unsafe_allow_html=True)
 
-                if not mems:
-                    st.markdown("<p style='color: #94a3b8; font-size: 13px; text-align: center; margin: 16px 0;'>Belum ada anggota.</p>", unsafe_allow_html=True)
-                else:
-                    for idx, m in enumerate(mems):
-                        c_name, c_del = st.columns([3.8, 1.4])
-                        with c_name:
-                            inhal_tag = f'<span class="badge-inhal-st">Inhal: Ganti {m.get("hariAsal", "Senin")}</span>' if m.get("isInhal") else ""
-                            st.markdown(f'<div style="font-size: 13.5px; font-weight: 500; color: #1e293b; padding-top: 4px;">{html.escape(m["name"])}{inhal_tag}</div>', unsafe_allow_html=True)
-                        with c_del:
-                            if st.button("Keluarkan", key=f"btn_rem_{key}_{idx}", type="secondary"):
-                                removed_name = m["name"]
-                                mems.pop(idx)
-                                st.session_state["kelompok_state"][key] = mems
-                                # Hapus juga dari inhal records jika ada
-                                st.session_state["inhal_records"] = [
-                                    r for r in st.session_state["inhal_records"]
-                                    if not (r["student"] == removed_name and r.get("groupKey") == key)
-                                ]
-                                st.toast(f"✓ Siswa '{removed_name}' dikeluarkan dari kelompok.")
+                        if not mems:
+                            st.markdown("<p style='color: #94a3b8; font-size: 13px; text-align: center; margin: 16px 0;'>Belum ada anggota.</p>", unsafe_allow_html=True)
+                        else:
+                            for m in mems:
+                                c_name, c_del = st.columns([3.8, 1.4])
+                                with c_name:
+                                    inhal_tag = f'<span class="badge-inhal-st">Inhal: Ganti {html.escape(m.get("source_day") or "Senin")}</span>' if m.get("is_inhal") else ""
+                                    st.markdown(f'<div style="font-size: 13.5px; font-weight: 500; color: #1e293b; padding-top: 4px;">{html.escape(m["student_name"])}{inhal_tag}</div>', unsafe_allow_html=True)
+                                with c_del:
+                                    if st.button("Keluarkan", key=f"btn_rem_mem_{m['member_id']}", type="secondary"):
+                                        try:
+                                            database.remove_study_group_member(m["member_id"])
+                                            st.toast(f"✓ Siswa '{m['student_name']}' dikeluarkan dari {g['name']}.")
+                                            st.rerun()
+                                        except Exception as e:
+                                            st.error(f"Gagal mengeluarkan siswa: {e}")
+
+                        st.markdown('<div style="border-top: 1px solid #f1f5f9; margin-top: 10px; padding-top: 8px;"></div>', unsafe_allow_html=True)
+                        if st.button("Hapus Kelompok", key=f"btn_del_grp_{g['id']}", type="secondary", use_container_width=True):
+                            try:
+                                database.delete_study_group(g["id"])
+                                st.toast(f"✓ Kelompok '{g['name']}' dihapus dari Neon.", icon="🗑️")
                                 st.rerun()
+                            except Exception as e:
+                                st.error(f"Gagal menghapus kelompok: {e}")
 
-    # CARD 4: TABEL RIWAYAT PENJADWALAN KELAS PENGGANTI (INHAL) AKTIF
+    # CARD 4: TABEL RIWAYAT PENJADWALAN KELAS PENGGANTI (INHAL) AKTIF DARI NEON
+    inhal_recs = []
+    for g in db_groups:
+        for m in (g.get("members") or []):
+            if m.get("is_inhal"):
+                inhal_recs.append({
+                    "member_id": m["member_id"],
+                    "student": m["student_name"],
+                    "program": g["program_name"],
+                    "hariAsal": m.get("source_day") or "-",
+                    "hariTujuan": m.get("target_day") or "-",
+                    "jam": g.get("schedule_summary") or "-",
+                    "ruang": g.get("room_name") or "-",
+                    "tutor": g.get("tutor_name") or "-",
+                })
+
     with st.container(border=True):
         st.markdown("""
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
@@ -3289,7 +3348,6 @@ elif menu == "Kelompok Belajar":
             </div>
         """, unsafe_allow_html=True)
 
-        inhal_recs = st.session_state.get("inhal_records", [])
         if not inhal_recs:
             st.markdown(
                 "<p style='text-align: center; color: #64748b; padding: 24px 20px; margin: 0; font-size: 13.5px;'>"
@@ -3297,7 +3355,6 @@ elif menu == "Kelompok Belajar":
                 unsafe_allow_html=True,
             )
         else:
-            # Header Tabel Inhal
             st.markdown('<div class="table-card-marker"></div>', unsafe_allow_html=True)
             th1, th2, th3, th4, th5, th6 = st.columns([2.5, 2.0, 1.6, 2.3, 2.2, 1.4])
             with th1:
@@ -3309,11 +3366,11 @@ elif menu == "Kelompok Belajar":
             with th4:
                 st.markdown('<div class="table-th">JADWAL PENGGANTI</div>', unsafe_allow_html=True)
             with th5:
-                st.markdown('<div class="table-th">RUANG & TUTOR</div>', unsafe_allow_html=True)
+                st.markdown('<div class="table-th">RUANG &amp; TUTOR</div>', unsafe_allow_html=True)
             with th6:
                 st.markdown('<div class="table-th"></div>', unsafe_allow_html=True)
 
-            for i, r in enumerate(inhal_recs):
+            for r in inhal_recs:
                 r1, r2, r3, r4, r5, r6 = st.columns([2.5, 2.0, 1.6, 2.3, 2.2, 1.4])
                 with r1:
                     st.markdown(f'<div class="program-name-cell">{html.escape(r["student"])}</div>', unsafe_allow_html=True)
@@ -3326,18 +3383,13 @@ elif menu == "Kelompok Belajar":
                 with r5:
                     st.markdown(f'<div class="table-text-cell">{html.escape(r["ruang"])}<br><small style="color:#64748b;">{html.escape(r["tutor"])}</small></div>', unsafe_allow_html=True)
                 with r6:
-                    if st.button("Batalkan", key=f"btn_canc_inhal_{i}", type="secondary"):
-                        # Hapus dari kelompok
-                        g_key = r.get("groupKey")
-                        if g_key and g_key in st.session_state["kelompok_state"]:
-                            st.session_state["kelompok_state"][g_key] = [
-                                m for m in st.session_state["kelompok_state"][g_key]
-                                if m["name"] != r["student"]
-                            ]
-                        inhal_recs.pop(i)
-                        st.session_state["inhal_records"] = inhal_recs
-                        st.toast(f"✓ Jadwal inhal untuk '{r['student']}' dibatalkan.")
-                        st.rerun()
+                    if st.button("Batalkan", key=f"btn_canc_inhal_{r['member_id']}", type="secondary"):
+                        try:
+                            database.remove_study_group_member(r["member_id"])
+                            st.toast(f"✓ Jadwal inhal untuk '{r['student']}' dibatalkan.")
+                            st.rerun()
+                        except Exception as e:
+                            st.error(f"Gagal membatalkan inhal: {e}")
 
 
 # =============================================================================
