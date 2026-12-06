@@ -294,6 +294,51 @@
 
     let globalCachedData = null;
 
+    function normalizeProgramLabel(text) {
+      return String(text || '')
+        .trim()
+        .toLowerCase()
+        .replace(/\s+/g, ' ')
+        .replace(/\(\s+/g, '(')
+        .replace(/\s+\)/g, ')');
+    }
+
+    function tutorMatchesProgram(specialty, programName) {
+      const normSpec = normalizeProgramLabel(specialty);
+      const normProg = normalizeProgramLabel(programName);
+      if (!normSpec || !normProg) return false;
+      if (normSpec === normProg) return true;
+      const baseSpec = normSpec.split('(')[0].trim();
+      const baseProg = normProg.split('(')[0].trim();
+      return Boolean(baseSpec && baseProg && baseSpec === baseProg);
+    }
+
+    function filterTutorsByProgram(programSelectId, tutorSelectId, preferredTutorId = null) {
+      const selProg = document.getElementById(programSelectId);
+      const selTutor = document.getElementById(tutorSelectId);
+      if (!selProg || !selTutor || !globalCachedData) return;
+
+      const prog = (globalCachedData.programs || []).find(p => String(p.id) === String(selProg.value));
+      const allTutors = globalCachedData.tutors || [];
+      const matchedTutors = prog
+        ? allTutors.filter(t => tutorMatchesProgram(t.specialty, prog.name))
+        : allTutors;
+
+      if (matchedTutors.length === 0) {
+        const progLabel = prog ? prog.name : 'program ini';
+        selTutor.innerHTML = `<option value="">Belum ada tutor bidang ${escapeHtml(progLabel)}</option>`;
+        return;
+      }
+
+      selTutor.innerHTML = matchedTutors.map(t =>
+        `<option value="${Number(t.id)}">${escapeHtml(t.name)}</option>`
+      ).join('');
+
+      if (preferredTutorId && matchedTutors.some(t => String(t.id) === String(preferredTutorId))) {
+        selTutor.value = String(preferredTutorId);
+      }
+    }
+
     async function muatJadwalDariNeon() {
       try {
         const data = await callApi('/api/jadwal/list');
@@ -301,32 +346,32 @@
         globalCachedData = data;
 
         const selKelompok = document.getElementById('selectKelompok');
-        const selTutor = document.getElementById('selectTutor');
         const selRuang = document.getElementById('selectRuang');
 
         const editSelKelompok = document.getElementById('editSelectKelompok');
-        const editSelTutor = document.getElementById('editSelectTutor');
         const editSelRuang = document.getElementById('editSelectRuang');
 
         const optionsKelompok = (data.programs || []).map(p =>
           `<option value="${Number(p.id)}">${escapeHtml(p.name)} (${escapeHtml(p.level)})</option>`
         ).join('') || '<option value="">Belum ada program</option>';
 
-        const optionsTutor = (data.tutors || []).map(t =>
-          `<option value="${Number(t.id)}">${escapeHtml(t.name)}</option>`
-        ).join('') || '<option value="">Belum ada tutor</option>';
-
         const optionsRuang = (data.rooms || []).map(r =>
           `<option value="${Number(r.id)}">${escapeHtml(r.name)}</option>`
         ).join('') || '<option value="">Belum ada ruang</option>';
 
         selKelompok.innerHTML = optionsKelompok;
-        selTutor.innerHTML = optionsTutor;
         selRuang.innerHTML = optionsRuang;
 
         if (editSelKelompok) editSelKelompok.innerHTML = optionsKelompok;
-        if (editSelTutor) editSelTutor.innerHTML = optionsTutor;
         if (editSelRuang) editSelRuang.innerHTML = optionsRuang;
+
+        selKelompok.onchange = () => filterTutorsByProgram('selectKelompok', 'selectTutor');
+        if (editSelKelompok) {
+          editSelKelompok.onchange = () => filterTutorsByProgram('editSelectKelompok', 'editSelectTutor');
+        }
+
+        filterTutorsByProgram('selectKelompok', 'selectTutor');
+        filterTutorsByProgram('editSelectKelompok', 'editSelectTutor');
 
         renderScheduleRows(data.schedules || []);
       } catch (_) {
@@ -343,21 +388,17 @@
 
       // Pastikan dropdown edit terisi jika belum
       const editSelKelompok = document.getElementById('editSelectKelompok');
-      const editSelTutor = document.getElementById('editSelectTutor');
       const editSelRuang = document.getElementById('editSelectRuang');
 
       if (editSelKelompok && !editSelKelompok.innerHTML.trim() && document.getElementById('selectKelompok')) {
         editSelKelompok.innerHTML = document.getElementById('selectKelompok').innerHTML;
-      }
-      if (editSelTutor && !editSelTutor.innerHTML.trim() && document.getElementById('selectTutor')) {
-        editSelTutor.innerHTML = document.getElementById('selectTutor').innerHTML;
       }
       if (editSelRuang && !editSelRuang.innerHTML.trim() && document.getElementById('selectRuang')) {
         editSelRuang.innerHTML = document.getElementById('selectRuang').innerHTML;
       }
 
       if (programId && editSelKelompok) editSelKelompok.value = String(programId);
-      if (tutorId && editSelTutor) editSelTutor.value = String(tutorId);
+      filterTutorsByProgram('editSelectKelompok', 'editSelectTutor', tutorId);
       if (roomId && editSelRuang) editSelRuang.value = String(roomId);
 
       const modal = getEditJadwalModal();

@@ -405,6 +405,42 @@ def get_all_schedules():
     return _fetch_schedules(room_id=None)
 
 
+def _normalize_program_label(text):
+    """Menormalisasi nama program/bidang tutor agar perbandingan tahan spasi di sekitar tanda kurung."""
+    s = re.sub(r'\s+', ' ', str(text or '').strip().lower())
+    s = re.sub(r'\(\s+', '(', s)
+    s = re.sub(r'\s+\)', ')', s)
+    return s
+
+
+def tutor_matches_program(tutor_specialty, program_name):
+    """Memeriksa apakah bidang keahlian tutor selaras dengan nama program/kelompok."""
+    norm_spec = _normalize_program_label(tutor_specialty)
+    norm_prog = _normalize_program_label(program_name)
+    if not norm_spec or not norm_prog:
+        return False
+    if norm_spec == norm_prog:
+        return True
+    base_spec = norm_spec.split('(', 1)[0].strip()
+    base_prog = norm_prog.split('(', 1)[0].strip()
+    return bool(base_spec and base_prog and base_spec == base_prog)
+
+
+def _check_tutor_specialty(cur, program_id, tutor_id):
+    """Memastikan tutor yang dipilih sesuai dengan bidang mata pelajaran/program kelompok."""
+    if not program_id or not tutor_id:
+        return
+    cur.execute("SELECT name FROM programs WHERE id = %s;", (int(program_id),))
+    prow = cur.fetchone()
+    cur.execute("SELECT name, specialty FROM tutors WHERE id = %s;", (int(tutor_id),))
+    trow = cur.fetchone()
+    if prow and trow and prow[0] and trow[1]:
+        if not tutor_matches_program(trow[1], prow[0]):
+            raise ValueError(
+                f"BIDANG TUTOR TIDAK SESUAI! {trow[0]} khusus bidang {trow[1]}, bukan {prow[0]}."
+            )
+
+
 def _check_schedule_conflict(cur, day, start_time, end_time, room_id=None, tutor_id=None, exclude_schedule_id=None):
     """Memeriksa bentrok ruang maupun bentrok tutor pada hari yang sama dengan irisan jam."""
     if room_id:
@@ -486,6 +522,7 @@ def add_room_schedule(room_id, tutor_id, program_id, day, start_time, end_time, 
     conn = create_new_connection()
     try:
         with conn.cursor() as cur:
+            _check_tutor_specialty(cur, program_id, tutor_id)
             _check_schedule_conflict(cur, day, start_clean, end_clean, room_id=room_id, tutor_id=tutor_id)
 
             if not group_name:
@@ -558,6 +595,7 @@ def update_room_schedule(schedule_id, room_id, tutor_id, program_id, day, start_
     conn = create_new_connection()
     try:
         with conn.cursor() as cur:
+            _check_tutor_specialty(cur, program_id, tutor_id)
             _check_schedule_conflict(cur, day, start_clean, end_clean, room_id=room_id, tutor_id=tutor_id, exclude_schedule_id=int(schedule_id))
 
             cur.execute("SELECT study_group_id FROM schedules WHERE id = %s;", (int(schedule_id),))
@@ -859,6 +897,15 @@ def get_billing_summary():
             "payment_count": int(r.get("payment_count") or 0),
         })
 
+    bills.sort(
+        key=lambda b: (
+            _parse_period_ym_and_due(b["period"])[0],
+            b["due_date"],
+            b["bill_id"],
+        ),
+        reverse=True,
+    )
+
     return {"bills": bills, "stats": stats}
 
 
@@ -976,6 +1023,7 @@ def get_bills_by_period(period="Oktober 2026"):
         b for b in all_bills
         if str(b.get("period") or "Oktober 2026").strip().lower() == str(period).strip().lower()
     ]
+    filtered.sort(key=lambda b: b["bill_id"])
     return filtered
 
 

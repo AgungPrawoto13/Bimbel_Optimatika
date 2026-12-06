@@ -304,7 +304,8 @@ st.markdown("""
     }
 
     /* ----------------- CARD 1: FORM TAMBAH PROGRAM ----------------- */
-    div[data-testid="stForm"] {
+    div[data-testid="stForm"],
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.form-card-marker) {
         background-color: var(--card-bg) !important;
         border: 1px solid var(--card-border) !important;
         border-radius: 16px !important;
@@ -313,7 +314,16 @@ st.markdown("""
         box-shadow: 0 2px 8px rgba(18, 24, 38, 0.02) !important;
     }
 
-    div[data-testid="stForm"] [data-testid="stVerticalBlock"] {
+    [data-testid="stElementContainer"]:has(.form-card-marker),
+    [data-testid="element-container"]:has(.form-card-marker) {
+        display: none !important;
+        height: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    div[data-testid="stForm"] [data-testid="stVerticalBlock"],
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.form-card-marker) [data-testid="stVerticalBlock"] {
         gap: 0.75rem !important;
     }
 
@@ -326,11 +336,13 @@ st.markdown("""
     }
 
     /* Label input */
-    div[data-testid="stForm"] [data-testid="stWidgetLabel"] {
+    div[data-testid="stForm"] [data-testid="stWidgetLabel"],
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.form-card-marker) [data-testid="stWidgetLabel"] {
         min-height: 20px !important;
         margin-bottom: 6px !important;
     }
-    div[data-testid="stForm"] [data-testid="stWidgetLabel"] p {
+    div[data-testid="stForm"] [data-testid="stWidgetLabel"] p,
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.form-card-marker) [data-testid="stWidgetLabel"] p {
         font-size: 13.5px !important;
         font-weight: 600 !important;
         color: #475569 !important;
@@ -345,7 +357,10 @@ st.markdown("""
     /* Text & Number Input putih bersih dengan border #e2e8f0 */
     div[data-testid="stForm"] div[data-testid="stTextInputRootElement"],
     div[data-testid="stForm"] div[data-testid="stNumberInputContainer"],
-    div[data-testid="stForm"] div[data-baseweb="input"] {
+    div[data-testid="stForm"] div[data-baseweb="input"],
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.form-card-marker) div[data-testid="stTextInputRootElement"],
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.form-card-marker) div[data-testid="stNumberInputContainer"],
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.form-card-marker) div[data-baseweb="input"] {
         background-color: #ffffff !important;
         border: 1.5px solid #e2e8f0 !important;
         border-radius: 10px !important;
@@ -356,7 +371,9 @@ st.markdown("""
     }
 
     div[data-testid="stForm"] div[data-testid="stTextInputRootElement"] div[data-baseweb="input"],
-    div[data-testid="stForm"] div[data-testid="stNumberInputContainer"] div[data-baseweb="input"] {
+    div[data-testid="stForm"] div[data-testid="stNumberInputContainer"] div[data-baseweb="input"],
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.form-card-marker) div[data-testid="stTextInputRootElement"] div[data-baseweb="input"],
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.form-card-marker) div[data-testid="stNumberInputContainer"] div[data-baseweb="input"] {
         border: none !important;
         height: 41px !important;
         min-height: 41px !important;
@@ -364,23 +381,30 @@ st.markdown("""
 
     div[data-testid="stForm"] div[data-testid="stTextInputRootElement"]:focus-within,
     div[data-testid="stForm"] div[data-testid="stNumberInputContainer"]:focus-within,
-    div[data-testid="stForm"] div[data-baseweb="input"]:focus-within {
+    div[data-testid="stForm"] div[data-baseweb="input"]:focus-within,
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.form-card-marker) div[data-testid="stTextInputRootElement"]:focus-within,
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.form-card-marker) div[data-testid="stNumberInputContainer"]:focus-within,
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.form-card-marker) div[data-baseweb="input"]:focus-within {
         border-color: #2563eb !important;
         box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
     }
 
     div[data-testid="stForm"] div[data-testid="stTextInputRootElement"] div[data-baseweb="input"]:focus-within,
-    div[data-testid="stForm"] div[data-testid="stNumberInputContainer"] div[data-baseweb="input"]:focus-within {
+    div[data-testid="stForm"] div[data-testid="stNumberInputContainer"] div[data-baseweb="input"]:focus-within,
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.form-card-marker) div[data-testid="stTextInputRootElement"] div[data-baseweb="input"]:focus-within,
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.form-card-marker) div[data-testid="stNumberInputContainer"] div[data-baseweb="input"]:focus-within {
         border: none !important;
         box-shadow: none !important;
     }
 
-    div[data-testid="stForm"] div[data-baseweb="base-input"] {
+    div[data-testid="stForm"] div[data-baseweb="base-input"],
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.form-card-marker) div[data-baseweb="base-input"] {
         background-color: #ffffff !important;
         border: none !important;
     }
 
-    div[data-testid="stForm"] div[data-baseweb="input"] input {
+    div[data-testid="stForm"] div[data-baseweb="input"] input,
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.form-card-marker) div[data-baseweb="input"] input {
         background-color: #ffffff !important;
         color: #1e293b !important;
         font-size: 14.5px !important;
@@ -389,18 +413,21 @@ st.markdown("""
         -webkit-text-fill-color: #1e293b !important;
     }
 
-    div[data-testid="stForm"] div[data-baseweb="input"] input::placeholder {
+    div[data-testid="stForm"] div[data-baseweb="input"] input::placeholder,
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.form-card-marker) div[data-baseweb="input"] input::placeholder {
         color: #94a3b8 !important;
         -webkit-text-fill-color: #94a3b8 !important;
     }
 
     /* Sembunyikan tombol stepper - / + pada number input agar sama dengan HTML input */
-    div[data-testid="stForm"] div[data-testid="stNumberInput"] button {
+    div[data-testid="stForm"] div[data-testid="stNumberInput"] button,
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.form-card-marker) div[data-testid="stNumberInput"] button {
         display: none !important;
     }
 
     /* Selectbox Jenjang */
-    div[data-testid="stForm"] div[data-baseweb="select"] > div {
+    div[data-testid="stForm"] div[data-baseweb="select"] > div,
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.form-card-marker) div[data-baseweb="select"] > div {
         background-color: #ffffff !important;
         border: 1.5px solid #e2e8f0 !important;
         border-radius: 10px !important;
@@ -412,13 +439,15 @@ st.markdown("""
         box-shadow: none !important;
     }
 
-    div[data-testid="stForm"] div[data-baseweb="select"] > div:focus-within {
+    div[data-testid="stForm"] div[data-baseweb="select"] > div:focus-within,
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.form-card-marker) div[data-baseweb="select"] > div:focus-within {
         border-color: #2563eb !important;
         box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
     }
 
     /* Tombol Simpan (Biru #1e50bb sejajar di bawah input seperti .align-items-end) */
-    div[data-testid="stForm"] [data-testid="stHorizontalBlock"] {
+    div[data-testid="stForm"] [data-testid="stHorizontalBlock"],
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.form-card-marker) [data-testid="stHorizontalBlock"] {
         align-items: flex-end !important;
     }
 
@@ -429,7 +458,10 @@ st.markdown("""
     div[data-testid="stFormSubmitButton"] button,
     button[kind="primaryFormSubmit"],
     button[data-testid="baseButton-primaryFormSubmit"],
-    button[data-testid="stBaseButton-primaryFormSubmit"] {
+    button[data-testid="stBaseButton-primaryFormSubmit"],
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.form-card-marker) button[kind="primary"],
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.form-card-marker) button[data-testid="baseButton-primary"],
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.form-card-marker) button[data-testid="stBaseButton-primary"] {
         background-color: var(--primary-blue) !important;
         color: #ffffff !important;
         border-radius: 10px !important;
@@ -445,7 +477,10 @@ st.markdown("""
     div[data-testid="stFormSubmitButton"] button p,
     button[kind="primaryFormSubmit"] p,
     button[data-testid="baseButton-primaryFormSubmit"] p,
-    button[data-testid="stBaseButton-primaryFormSubmit"] p {
+    button[data-testid="stBaseButton-primaryFormSubmit"] p,
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.form-card-marker) button[kind="primary"] p,
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.form-card-marker) button[data-testid="baseButton-primary"] p,
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.form-card-marker) button[data-testid="stBaseButton-primary"] p {
         color: #ffffff !important;
         font-weight: 600 !important;
         font-size: 14.5px !important;
@@ -455,7 +490,10 @@ st.markdown("""
     div[data-testid="stFormSubmitButton"] button:hover,
     button[kind="primaryFormSubmit"]:hover,
     button[data-testid="baseButton-primaryFormSubmit"]:hover,
-    button[data-testid="stBaseButton-primaryFormSubmit"]:hover {
+    button[data-testid="stBaseButton-primaryFormSubmit"]:hover,
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.form-card-marker) button[kind="primary"]:hover,
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.form-card-marker) button[data-testid="baseButton-primary"]:hover,
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.form-card-marker) button[data-testid="stBaseButton-primary"]:hover {
         background-color: var(--primary-hover) !important;
         box-shadow: 0 4px 14px rgba(30, 80, 187, 0.28) !important;
     }
@@ -2133,7 +2171,8 @@ elif menu == "Jadwal":
 
     if editing_sched:
         # MODE EDIT JADWAL
-        with st.form("form_edit_schedule"):
+        with st.container(border=True):
+            st.markdown('<div class="form-card-marker"></div>', unsafe_allow_html=True)
             st.markdown(
                 f'<div class="card-heading">Edit jadwal: <span style="color: var(--primary-blue);">{html.escape(str(editing_sched.get("day")))} ({html.escape(str(editing_sched.get("program_name") or editing_sched.get("group_name") or "-"))})</span></div>',
                 unsafe_allow_html=True
@@ -2147,18 +2186,29 @@ elif menu == "Jadwal":
                     "Kelompok / Program",
                     program_opts,
                     index=p_idx if program_opts else 0,
+                    key="edit_sched_prog",
                     format_func=lambda p: f"{p['name']} ({p['level']})",
                 ) if program_opts else None
             with c2:
-                tutor_ids = [t["id"] for t in tutor_opts]
-                cur_tutor_id = editing_sched.get("tutor_id")
-                t_idx = tutor_ids.index(cur_tutor_id) if cur_tutor_id in tutor_ids else 0
-                edit_sel_tutor = st.selectbox(
-                    "Tutor",
-                    tutor_opts,
-                    index=t_idx if tutor_opts else 0,
-                    format_func=lambda t: t["name"],
-                ) if tutor_opts else None
+                matched_tutors = (
+                    [t for t in tutor_opts if database.tutor_matches_program(t.get("specialty"), edit_sel_prog["name"])]
+                    if edit_sel_prog else tutor_opts
+                )
+                if matched_tutors:
+                    tutor_ids = [t["id"] for t in matched_tutors]
+                    cur_tutor_id = editing_sched.get("tutor_id")
+                    t_idx = tutor_ids.index(cur_tutor_id) if cur_tutor_id in tutor_ids else 0
+                    edit_sel_tutor = st.selectbox(
+                        "Tutor",
+                        matched_tutors,
+                        index=t_idx,
+                        key="edit_sched_tutor",
+                        format_func=lambda t: t["name"],
+                    )
+                else:
+                    edit_sel_tutor = None
+                    prog_lbl = edit_sel_prog["name"] if edit_sel_prog else "program ini"
+                    st.text_input("Tutor", value=f"Belum ada tutor {prog_lbl}", disabled=True, key="edit_sched_no_tutor")
             with c3:
                 room_ids = [r["id"] for r in room_opts]
                 cur_room_id = editing_sched.get("room_id")
@@ -2167,30 +2217,31 @@ elif menu == "Jadwal":
                     "Ruang",
                     room_opts,
                     index=r_idx if room_opts else 0,
+                    key="edit_sched_room",
                     format_func=lambda r: r["name"],
                 ) if room_opts else None
             with c4:
                 days_list = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"]
                 cur_day = str(editing_sched.get("day") or "Senin")
                 d_idx = days_list.index(cur_day) if cur_day in days_list else 0
-                edit_sel_hari = st.selectbox("Hari", days_list, index=d_idx)
+                edit_sel_hari = st.selectbox("Hari", days_list, index=d_idx, key="edit_sched_day")
             with c5:
-                edit_jam_mulai = st.text_input("Mulai", value=str(editing_sched.get("start_time") or "15:00"))
+                edit_jam_mulai = st.text_input("Mulai", value=str(editing_sched.get("start_time") or "15:00"), key="edit_sched_start")
 
             s1, s2, _ = st.columns([1.5, 1.5, 4])
             with s1:
-                edit_jam_selesai = st.text_input("Selesai", value=str(editing_sched.get("end_time") or "16:30"))
+                edit_jam_selesai = st.text_input("Selesai", value=str(editing_sched.get("end_time") or "16:30"), key="edit_sched_end")
             with s2:
                 st.markdown('<div style="height: 28px;"></div>', unsafe_allow_html=True)
-                btn_simpan_edit_jadwal = st.form_submit_button("Simpan", type="primary", use_container_width=True)
+                btn_simpan_edit_jadwal = st.button("Simpan", key="btn_save_edit_sched", type="primary", use_container_width=True)
 
             c_batal, _ = st.columns([1.5, 8.5])
             with c_batal:
-                btn_batal_edit_jadwal = st.form_submit_button("Batal", use_container_width=True)
+                btn_batal_edit_jadwal = st.button("Batal", key="btn_cancel_edit_sched", use_container_width=True)
 
             if btn_simpan_edit_jadwal:
                 if not edit_sel_prog or not edit_sel_tutor or not edit_sel_room:
-                    st.warning("Pastikan data Program, Tutor, dan Ruang Belajar sudah dipilih.")
+                    st.warning("Pastikan Program, Tutor yang sesuai bidangnya, dan Ruang Belajar sudah dipilih.")
                 else:
                     try:
                         database.update_schedule(
@@ -2222,7 +2273,8 @@ elif menu == "Jadwal":
                 st.rerun()
     else:
         # MODE TAMBAH JADWAL (PERSIS PUBLIC/JADWAL.HTML)
-        with st.form("form_add_schedule", clear_on_submit=False):
+        with st.container(border=True):
+            st.markdown('<div class="form-card-marker"></div>', unsafe_allow_html=True)
             st.markdown('<div class="card-heading">Tambah jadwal</div>', unsafe_allow_html=True)
             c1, c2, c3, c4, c5 = st.columns(5)
             with c1:
@@ -2230,48 +2282,57 @@ elif menu == "Jadwal":
                     sel_prog = st.selectbox(
                         "Kelompok",
                         program_opts,
+                        key="add_sched_prog",
                         format_func=lambda p: f"{p['name']} ({p['level']})",
                     )
                 else:
                     sel_prog = None
-                    st.text_input("Kelompok", value="Belum ada program", disabled=True)
+                    st.text_input("Kelompok", value="Belum ada program", disabled=True, key="add_sched_no_prog")
             with c2:
-                if tutor_opts:
+                matched_tutors = (
+                    [t for t in tutor_opts if database.tutor_matches_program(t.get("specialty"), sel_prog["name"])]
+                    if sel_prog else tutor_opts
+                )
+                if matched_tutors:
                     sel_tutor = st.selectbox(
                         "Tutor",
-                        tutor_opts,
+                        matched_tutors,
+                        key="add_sched_tutor",
                         format_func=lambda t: t["name"],
                     )
                 else:
                     sel_tutor = None
-                    st.text_input("Tutor", value="Belum ada tutor", disabled=True)
+                    prog_lbl = sel_prog["name"] if sel_prog else "program ini"
+                    st.text_input("Tutor", value=f"Belum ada tutor {prog_lbl}", disabled=True, key="add_sched_no_tutor")
             with c3:
                 if room_opts:
                     sel_room = st.selectbox(
                         "Ruang",
                         room_opts,
+                        key="add_sched_room",
                         format_func=lambda r: r["name"],
                     )
                 else:
                     sel_room = None
-                    st.text_input("Ruang", value="Belum ada ruang", disabled=True)
+                    st.text_input("Ruang", value="Belum ada ruang", disabled=True, key="add_sched_no_room")
             with c4:
                 sel_hari = st.selectbox(
                     "Hari",
                     ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"],
+                    key="add_sched_day",
                 )
             with c5:
-                jam_mulai = st.text_input("Mulai", value="15:00", placeholder="15:00")
+                jam_mulai = st.text_input("Mulai", value="15:00", placeholder="15:00", key="add_sched_start")
 
             s1, _ = st.columns([1, 4])
             with s1:
-                jam_selesai = st.text_input("Selesai", value="16:30", placeholder="16:30")
+                jam_selesai = st.text_input("Selesai", value="16:30", placeholder="16:30", key="add_sched_end")
 
-            btn_simpan_jadwal = st.form_submit_button("Periksa dan simpan", type="primary")
+            btn_simpan_jadwal = st.button("Periksa dan simpan", key="btn_save_add_sched", type="primary")
 
             if btn_simpan_jadwal:
                 if not sel_prog or not sel_tutor or not sel_room:
-                    st.warning("Pastikan data Program, Tutor, dan Ruang Belajar sudah tersedia di Neon.")
+                    st.warning("Pastikan Program, Tutor yang sesuai bidangnya, dan Ruang Belajar sudah tersedia di Neon.")
                 else:
                     try:
                         database.add_schedule(
