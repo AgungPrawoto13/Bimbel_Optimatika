@@ -909,7 +909,17 @@ def get_billing_summary():
     return {"bills": bills, "stats": stats}
 
 
-def add_bill(student_name, program_name, amount, due_date=None, student_id=None):
+def _format_indonesian_period(dt):
+    """Mengubah objek date menjadi string periode bahasa Indonesia, misal 'Desember 2026'."""
+    bulan_names = {
+        1: 'Januari', 2: 'Februari', 3: 'Maret', 4: 'April',
+        5: 'Mei', 6: 'Juni', 7: 'Juli', 8: 'Agustus',
+        9: 'September', 10: 'Oktober', 11: 'November', 12: 'Desember',
+    }
+    return f"{bulan_names.get(dt.month, 'Oktober')} {dt.year}"
+
+
+def add_bill(student_name, program_name, amount, due_date=None, student_id=None, period=None):
     """Menambahkan tagihan siswa baru ke Neon PostgreSQL."""
     amt = int(round(float(amount or 0)))
     if not student_name or amt <= 0:
@@ -917,7 +927,18 @@ def add_bill(student_name, program_name, amount, due_date=None, student_id=None)
 
     today_wib = datetime.now(timezone(timedelta(hours=7))).date()
     if not due_date:
-        due_date = today_wib + timedelta(days=14)
+        due_dt = today_wib + timedelta(days=14)
+    elif isinstance(due_date, datetime):
+        due_dt = due_date.date()
+    elif isinstance(due_date, date):
+        due_dt = due_date
+    else:
+        try:
+            due_dt = datetime.strptime(str(due_date)[:10], "%Y-%m-%d").date()
+        except Exception:
+            due_dt = today_wib + timedelta(days=14)
+
+    resolved_period = (period or _format_indonesian_period(due_dt)).strip()
 
     conn = create_new_connection()
     try:
@@ -939,11 +960,11 @@ def add_bill(student_name, program_name, amount, due_date=None, student_id=None)
             inv_no = f"TGH-{datetime.now().strftime('%Y%m%d')}-{int(time.time() * 1000) % 10000:04d}"
             cur.execute(
                 """
-                INSERT INTO bills (invoice_no, student_id, student_name, program_name, amount, due_date, status)
-                VALUES (%s, %s, %s, %s, %s, %s, 'Belum Lunas')
+                INSERT INTO bills (invoice_no, student_id, student_name, program_name, amount, due_date, status, period)
+                VALUES (%s, %s, %s, %s, %s, %s, 'Belum Lunas', %s)
                 RETURNING id;
                 """,
-                (inv_no, resolved_student_id, student_name.strip(), (program_name or "Bimbel").strip(), amt, due_date),
+                (inv_no, resolved_student_id, student_name.strip(), (program_name or "Bimbel").strip(), amt, due_dt, resolved_period),
             )
             bill_id = cur.fetchone()[0]
         conn.commit()
@@ -955,8 +976,6 @@ def add_bill(student_name, program_name, amount, due_date=None, student_id=None)
 def add_payment(bill_id, amount, payment_method="Transfer Bank", notes=None):
     """Mencatat pembayaran untuk tagihan siswa ke tabel payments di Neon PostgreSQL."""
     amt = int(round(float(amount or 0)))
-    if amt <= 0:
-        raise ValueError("Nominal pembayaran harus lebih besar dari 0.")
 
     today_wib = datetime.now(timezone(timedelta(hours=7))).date()
     conn = create_new_connection()
@@ -971,6 +990,16 @@ def add_payment(bill_id, amount, payment_method="Transfer Bank", notes=None):
 
             cur.execute("SELECT COALESCE(SUM(amount), 0) FROM payments WHERE bill_id = %s;", (int(bill_id),))
             already_paid = float(cur.fetchone()[0] or 0)
+
+            if already_paid >= bill_total:
+                raise ValueError("Tagihan Sudah di Bayar !!")
+
+            if amt <= 0:
+                raise ValueError("Nominal pembayaran harus lebih besar dari 0.")
+
+            remaining = bill_total - already_paid
+            if amt > remaining:
+                raise ValueError(f"Nominal pembayaran melebihi sisa tagihan ({format_rupiah(remaining)})!")
 
             rcpt_no = f"KWT-{datetime.now().strftime('%Y%m%d')}-{int(time.time() * 1000) % 10000:04d}"
             cur.execute(
@@ -1663,9 +1692,19 @@ def sync_pembayaran_ke_html():
         rows_html = "\n".join(rows_list) + "\n"
 
     options_html = "\n".join(
-        f'                <option value="{b["bill_id"]}" data-sisa="{b["remaining_amount"]}">{html_lib.escape(b["student_name"])} ({html_lib.escape(b["period"])}) · sisa {format_rupiah(b["remaining_amount"])}</option>'
+        f'                <option value="{b["bill_id"]}" data-sisa="{b["remaining_amount"]}" data-paid="{b["paid_amount"]}" data-total="{b["total_amount"]}">{html_lib.escape(b["student_name"])} ({html_lib.escape(b["period"])}) · sisa {format_rupiah(b["remaining_amount"])}</option>'
         for b in bills
     )
+
+    try:
+        students = get_students()
+    except Exception:
+        students = []
+
+    student_options_html = "\n".join(
+        f'                <option value="{int(s["id"])}" data-name="{html_lib.escape(str(s["name"]))}">{html_lib.escape(str(s["name"]))} ({html_lib.escape(str(s.get("level") or "-"))})</option>'
+        for s in students
+    ) or '                <option value="">Belum ada data siswa</option>'
 
     with open(PEMBAYARAN_HTML_FILE, 'r', encoding='utf-8') as f:
         content = f.read()
@@ -1683,6 +1722,12 @@ def sync_pembayaran_ke_html():
     content = re.sub(
         r'(<select class="form-select-custom" id="selectTagihan">)(.*?)(</select>)',
         f'\\1\n{options_html}\n              \\3',
+        content,
+        flags=re.DOTALL,
+    )
+    content = re.sub(
+        r'(<select class="form-select-custom" id="newBillStudent" required>)(.*?)(</select>)',
+        f'\\1\n{student_options_html}\n              \\3',
         content,
         flags=re.DOTALL,
     )
@@ -2201,7 +2246,11 @@ class StandbyHandler(SimpleHTTPRequestHandler):
         elif parsed.path == '/api/pembayaran/list':
             try:
                 summary = get_billing_summary()
-                self._send_json(200, {"success": True, **summary})
+                try:
+                    students = get_students()
+                except Exception:
+                    students = []
+                self._send_json(200, {"success": True, **summary, "students": students})
             except Exception as e:
                 self._send_json(500, {"success": False, "error": str(e)})
             return
@@ -2253,12 +2302,14 @@ class StandbyHandler(SimpleHTTPRequestHandler):
 
         elif parsed.path == '/api/pembayaran/tambah_tagihan':
             params = parse_qs(parsed.query)
+            student_id = params.get('student_id', [None])[0]
             student_name = params.get('student_name', [''])[0].strip()
             program_name = params.get('program_name', ['Bimbel'])[0].strip()
             amount = params.get('amount', [0])[0]
             due_date = params.get('due_date', [None])[0]
             try:
-                b_id = add_bill(student_name, program_name, amount, due_date=due_date)
+                resolved_sid = int(student_id) if student_id and str(student_id).isdigit() else None
+                b_id = add_bill(student_name, program_name, amount, due_date=due_date, student_id=resolved_sid)
                 sync_pembayaran_ke_html()
                 sync_tagihan_ke_html()
                 self._send_json(200, {"success": True, "id": b_id})

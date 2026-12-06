@@ -79,8 +79,10 @@
           <div class="fw-semibold mb-2" style="font-size: 14px; color: #334155;">Buat Tagihan Siswa Baru</div>
           <div class="row g-3 align-items-end">
             <div class="col-12 col-md-3">
-              <label class="form-label-custom">Nama siswa</label>
-              <input type="text" class="form-control-custom" id="newBillStudent" placeholder="contoh: Budi" required>
+              <label for="newBillStudent" class="form-label-custom">Nama siswa</label>
+              <select class="form-select-custom" id="newBillStudent" required>
+                <option value="">Pilih siswa...</option>
+              </select>
             </div>
             <div class="col-12 col-md-3">
               <label class="form-label-custom">Program</label>
@@ -246,9 +248,18 @@
       const sel = document.getElementById('selectTagihan');
       const prevVal = sel.value;
       sel.innerHTML = bills.map(b =>
-        `<option value="${Number(b.bill_id)}" data-sisa="${Number(b.remaining_amount)}">${escapeHtml(b.student_name)} (${escapeHtml(b.period || 'Oktober 2026')}) · sisa ${formatRupiah(b.remaining_amount)}</option>`
+        `<option value="${Number(b.bill_id)}" data-sisa="${Number(b.remaining_amount)}" data-paid="${Number(b.paid_amount)}" data-total="${Number(b.total_amount)}">${escapeHtml(b.student_name)} (${escapeHtml(b.period || 'Oktober 2026')}) · sisa ${formatRupiah(b.remaining_amount)}</option>`
       ).join('') || '<option value="">Belum ada tagihan</option>';
       if (prevVal) sel.value = prevVal;
+
+      const selNewStu = document.getElementById('newBillStudent');
+      if (selNewStu && Array.isArray(data.students)) {
+        const prevStu = selNewStu.value;
+        selNewStu.innerHTML = data.students.map(s =>
+          `<option value="${Number(s.id)}" data-name="${escapeHtml(s.name)}">${escapeHtml(s.name)} (${escapeHtml(s.level || '-')})</option>`
+        ).join('') || '<option value="">Belum ada data siswa</option>';
+        if (prevStu) selNewStu.value = prevStu;
+      }
 
       const tbody = document.getElementById('pembayaranListBody');
       if (bills.length === 0) {
@@ -288,11 +299,31 @@
     }
 
     async function handleCatatPembayaran() {
-      const billId = document.getElementById('selectTagihan').value;
+      const sel = document.getElementById('selectTagihan');
+      const opt = sel.options[sel.selectedIndex];
+      const billId = sel.value;
+      const sisa = opt ? Number(opt.getAttribute('data-sisa') || 0) : 0;
+      const paid = opt ? Number(opt.getAttribute('data-paid') || 0) : 0;
+      const total = opt ? Number(opt.getAttribute('data-total') || 0) : 0;
       const amount = document.getElementById('inputJumlahBayar').value;
 
-      if (!billId || !amount || Number(amount) <= 0) {
-        alert('Pilih tagihan dan masukkan nominal pembayaran yang valid!');
+      if (!billId) {
+        alert('Pilih tagihan terlebih dahulu!');
+        return;
+      }
+
+      if ((total > 0 && paid >= total) || sisa <= 0) {
+        alert('Tagihan Sudah di Bayar !!');
+        return;
+      }
+
+      if (!amount || Number(amount) <= 0) {
+        alert('Masukkan nominal pembayaran yang valid!');
+        return;
+      }
+
+      if (Number(amount) > sisa) {
+        alert(`Nominal pembayaran melebihi sisa tagihan (${formatRupiah(sisa)})!`);
         return;
       }
 
@@ -311,13 +342,22 @@
     }
 
     async function handleTambahTagihan() {
-      const studentName = document.getElementById('newBillStudent').value.trim();
+      const selStu = document.getElementById('newBillStudent');
+      const optStu = selStu.options[selStu.selectedIndex];
+      const studentId = selStu.value;
+      const studentName = optStu ? (optStu.getAttribute('data-name') || optStu.textContent).trim() : '';
       const programName = document.getElementById('newBillProgram').value.trim();
       const amount = document.getElementById('newBillAmount').value;
       const dueDate = document.getElementById('newBillDue').value;
 
+      if (!studentId || !studentName) {
+        alert('Pilih nama siswa terlebih dahulu!');
+        return;
+      }
+
       try {
         const params = new URLSearchParams({
+          student_id: studentId,
           student_name: studentName,
           program_name: programName,
           amount: amount

@@ -2548,9 +2548,11 @@ elif menu == "Pembayaran":
     """, unsafe_allow_html=True)
 
     summary = {"bills": [], "stats": {"lunas": 0, "belum_lunas": 0, "menunggak": 0}}
+    student_opts = []
     pay_load_err = None
     try:
         summary = database.get_billing_summary()
+        student_opts = database.get_students()
     except Exception as e:
         pay_load_err = e
 
@@ -2603,8 +2605,15 @@ elif menu == "Pembayaran":
         if btn_catat:
             if not sel_bill:
                 st.warning("Tidak ada tagihan yang dipilih.")
+            elif sel_bill["paid_amount"] >= sel_bill["total_amount"] or sel_bill["remaining_amount"] <= 0:
+                st.warning("⚠️ Tagihan Sudah di Bayar !!")
+                st.toast("Tagihan Sudah di Bayar !!", icon="⚠️")
             elif int(pay_amount) <= 0:
                 st.warning("Masukkan nominal pembayaran lebih dari Rp 0.")
+            elif int(pay_amount) > int(sel_bill["remaining_amount"]):
+                st.warning(
+                    f"Nominal pembayaran melebihi sisa tagihan ({database.format_rupiah(sel_bill['remaining_amount'])})!"
+                )
             else:
                 try:
                     database.add_payment(sel_bill["bill_id"], int(pay_amount))
@@ -2615,6 +2624,8 @@ elif menu == "Pembayaran":
                         pass
                     st.toast(f"✓ Pembayaran untuk {sel_bill['student_name']} berhasil dicatat ke Neon!", icon="🎉")
                     st.rerun()
+                except ValueError as ve:
+                    st.warning(f"⚠️ {ve}")
                 except Exception as e:
                     st.error(f"Gagal mencatat pembayaran: {e}")
 
@@ -2623,7 +2634,15 @@ elif menu == "Pembayaran":
         with st.form("form_add_bill", clear_on_submit=True):
             b1, b2, b3, b4 = st.columns([3, 3, 2, 2])
             with b1:
-                new_student = st.text_input("Nama siswa", placeholder="contoh: Budi Santoso")
+                if student_opts:
+                    sel_new_student = st.selectbox(
+                        "Nama siswa",
+                        student_opts,
+                        format_func=lambda s: f"{s['name']} ({s.get('level') or '-'})",
+                    )
+                else:
+                    sel_new_student = None
+                    st.text_input("Nama siswa", value="Belum ada data siswa", disabled=True)
             with b2:
                 new_program = st.text_input("Program", placeholder="contoh: Matematika SD")
             with b3:
@@ -2631,17 +2650,23 @@ elif menu == "Pembayaran":
             with b4:
                 new_due = st.date_input("Jatuh tempo")
             if st.form_submit_button("Simpan Tagihan", type="primary"):
-                if not new_student.strip():
-                    st.warning("Nama siswa wajib diisi.")
+                if not sel_new_student:
+                    st.warning("Data siswa belum tersedia. Tambahkan siswa terlebih dahulu di halaman Siswa dan Wali.")
                 else:
                     try:
-                        database.add_bill(new_student.strip(), new_program.strip(), int(new_amount), due_date=new_due)
+                        database.add_bill(
+                            sel_new_student["name"],
+                            new_program.strip(),
+                            int(new_amount),
+                            due_date=new_due,
+                            student_id=sel_new_student["id"],
+                        )
                         try:
                             database.sync_pembayaran_ke_html()
                             database.sync_tagihan_ke_html()
                         except Exception:
                             pass
-                        st.toast(f"✓ Tagihan baru untuk {new_student.strip()} ditambahkan!", icon="🎉")
+                        st.toast(f"✓ Tagihan baru untuk {sel_new_student['name']} ditambahkan!", icon="🎉")
                         st.rerun()
                     except Exception as e:
                         st.error(f"Gagal menambahkan tagihan: {e}")
