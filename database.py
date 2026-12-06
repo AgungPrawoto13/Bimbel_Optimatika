@@ -3,6 +3,7 @@ import html as html_lib
 import os
 import re
 import sys
+import threading
 import time
 import json
 from urllib.parse import urlparse, parse_qs
@@ -651,25 +652,47 @@ update_schedule = update_room_schedule
 # 2C2. FUNGSI PENGELOLAAN KELOMPOK BELAJAR & ANGGOTA (CRUD)
 # =============================================================================
 
+_STUDY_GROUP_DDL_LOCK = threading.Lock()
+
+
 def _ensure_study_group_tables(conn):
-    """Memastikan tabel study_group_members tersedia dan relasi cascade aktif."""
-    with conn.cursor() as cur:
-        cur.execute("""
-            CREATE TABLE IF NOT EXISTS study_group_members (
-                id SERIAL PRIMARY KEY,
-                study_group_id INTEGER REFERENCES study_groups(id) ON DELETE CASCADE,
-                student_id INTEGER REFERENCES students(id) ON DELETE CASCADE,
-                is_inhal BOOLEAN DEFAULT FALSE,
-                source_day VARCHAR(30),
-                target_day VARCHAR(30),
-                notes TEXT,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                UNIQUE (study_group_id, student_id)
-            );
-        """)
-        _ensure_cascade_fk(cur, "study_group_members", "study_group_id", "study_groups", "fk_sgm_group_cascade")
-        _ensure_cascade_fk(cur, "study_group_members", "student_id", "students", "fk_sgm_student_cascade")
-    conn.commit()
+    """Memastikan tabel study_group_members tersedia secara aman dari race condition PostgreSQL."""
+    with _STUDY_GROUP_DDL_LOCK:
+        with conn.cursor() as cur:
+            cur.execute("SELECT to_regclass('public.study_group_members');")
+            exists_row = cur.fetchone()
+            if not (exists_row and exists_row[0]):
+                ddl_sql = """
+                    CREATE TABLE IF NOT EXISTS study_group_members (
+                        id SERIAL PRIMARY KEY,
+                        study_group_id INTEGER REFERENCES study_groups(id) ON DELETE CASCADE,
+                        student_id INTEGER REFERENCES students(id) ON DELETE CASCADE,
+                        is_inhal BOOLEAN DEFAULT FALSE,
+                        source_day VARCHAR(30),
+                        target_day VARCHAR(30),
+                        notes TEXT,
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        UNIQUE (study_group_id, student_id)
+                    );
+                """
+                try:
+                    cur.execute(ddl_sql)
+                except Exception as ddl_err:
+                    err_txt = str(ddl_err).lower()
+                    if "pg_type_typname_nsp_index" in err_txt or "already exists" in err_txt:
+                        conn.rollback()
+                        cur.execute("SELECT to_regclass('public.study_group_members');")
+                        recheck = cur.fetchone()
+                        if not (recheck and recheck[0]):
+                            # Jika hanya tertinggal composite type yatim tanpa tabel, bersihkan lalu buat ulang
+                            cur.execute("DROP TYPE IF EXISTS public.study_group_members CASCADE;")
+                            cur.execute(ddl_sql)
+                    else:
+                        raise
+
+            _ensure_cascade_fk(cur, "study_group_members", "study_group_id", "study_groups", "fk_sgm_group_cascade")
+            _ensure_cascade_fk(cur, "study_group_members", "student_id", "students", "fk_sgm_student_cascade")
+        conn.commit()
 
 
 def get_study_groups():
