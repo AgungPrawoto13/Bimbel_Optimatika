@@ -11,7 +11,7 @@ import database
 _db_file = getattr(database, "__file__", None)
 if _db_file and os.path.exists(_db_file):
     _db_mtime = os.path.getmtime(_db_file)
-    if st.session_state.get("_db_mtime") != _db_mtime or not hasattr(database, "get_tutors") or not hasattr(database, "get_students") or not hasattr(database, "get_billing_summary") or not hasattr(database, "publish_bills_for_period") or not hasattr(database, "get_dashboard_schedules") or not hasattr(database, "inject_dashboard_siswa_kpi_html") or not hasattr(database, "get_dashboard_billing_stats") or not hasattr(database, "strip_dashboard_kpi_row") or not hasattr(database, "set_program_price") or not hasattr(database, "get_default_due_date"):
+    if st.session_state.get("_db_mtime") != _db_mtime or not hasattr(database, "get_tutors") or not hasattr(database, "get_students") or not hasattr(database, "get_billing_summary") or not hasattr(database, "publish_bills_for_period") or not hasattr(database, "get_dashboard_schedules") or not hasattr(database, "inject_dashboard_siswa_kpi_html") or not hasattr(database, "get_dashboard_billing_stats") or not hasattr(database, "strip_dashboard_kpi_row") or not hasattr(database, "set_program_price") or not hasattr(database, "get_default_due_date") or not hasattr(database, "inject_dashboard_spp_monitoring_html"):
         importlib.reload(database)
         st.session_state["_db_mtime"] = _db_mtime
 
@@ -2920,18 +2920,22 @@ elif menu == "Pembayaran":
         """, unsafe_allow_html=True)
 
     # CARD 1: FORM CATAT PEMBAYARAN (PEMBAYARAN PENUH TANPA CICILAN)
+    unpaid_bills = [b for b in bills if not b.get("is_lunas") and int(b.get("remaining_amount") or 0) > 0]
     with st.container(border=True):
         st.markdown('<div class="form-card-marker"></div>', unsafe_allow_html=True)
         st.markdown('<div class="card-heading">Catat pembayaran</div>', unsafe_allow_html=True)
         p1, p2, p3 = st.columns([5, 4, 3])
         with p1:
-            if bills:
+            if unpaid_bills:
                 sel_bill = st.selectbox(
                     "Tagihan",
-                    bills,
+                    unpaid_bills,
                     key="pay_select_bill",
                     format_func=lambda b: f"{b['student_name']} ({b.get('period') or 'Oktober 2026'}) · tagihan {database.format_rupiah(b['remaining_amount'])}",
                 )
+            elif bills:
+                sel_bill = None
+                st.text_input("Tagihan", value="Semua tagihan sudah lunas", disabled=True, key="pay_all_paid")
             else:
                 sel_bill = None
                 st.text_input("Tagihan", value="Belum ada tagihan", disabled=True, key="pay_no_bill")
@@ -4136,6 +4140,11 @@ else:
                 raw_html = database.inject_dashboard_billing_kpi_html(raw_html, billing_stats=kpi_billing)
             except Exception as e:
                 st.warning(f"Gagal memuat KPI pembayaran & SPP dari Neon: {e}")
+
+            try:
+                raw_html = database.inject_dashboard_spp_monitoring_html(raw_html)
+            except Exception as e:
+                st.warning(f"Gagal memuat Monitoring SPP & Tagihan Siswa dari Neon: {e}")
 
             raw_html = database.strip_dashboard_welcome_banner(raw_html)
             raw_html = database.strip_dashboard_kpi_row(raw_html)

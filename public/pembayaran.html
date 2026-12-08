@@ -184,12 +184,14 @@
       document.getElementById('statBelum').textContent = stats.belum_lunas ?? 0;
       document.getElementById('statMenunggak').textContent = stats.menunggak ?? 0;
 
+      const unpaidBills = bills.filter(b => !b.is_lunas && Number(b.remaining_amount || 0) > 0);
       const sel = document.getElementById('selectTagihan');
       const prevVal = sel.value;
-      sel.innerHTML = bills.map(b =>
+      const emptyOpt = bills.length > 0 ? '<option value="">Semua tagihan sudah lunas</option>' : '<option value="">Belum ada tagihan</option>';
+      sel.innerHTML = unpaidBills.map(b =>
         `<option value="${Number(b.bill_id)}" data-sisa="${Number(b.remaining_amount)}" data-paid="${Number(b.paid_amount)}" data-total="${Number(b.total_amount)}">${escapeHtml(b.student_name)} (${escapeHtml(b.period || 'Oktober 2026')}) · tagihan ${formatRupiah(b.remaining_amount)}</option>`
-      ).join('') || '<option value="">Belum ada tagihan</option>';
-      if (prevVal) sel.value = prevVal;
+      ).join('') || emptyOpt;
+      if (prevVal && unpaidBills.some(b => String(b.bill_id) === String(prevVal))) sel.value = prevVal;
       isiSisaOtomatis();
 
       const selNewStu = document.getElementById('newBillStudent');

@@ -220,7 +220,7 @@
               <span class="small text-muted">
                 <i class="bi bi-shield-check text-success me-1"></i> Semua jadwal bebas bentrok tutor dan ruang
               </span>
-              <a href="jadwal.html" class="btn-outline-custom">
+              <a href="jadwal.html" onclick="return navigateMenu('Jadwal', 'jadwal.html');" class="btn-outline-custom">
                 <span>Kelola Semua Jadwal</span> <i class="bi bi-arrow-right"></i>
               </a>
             </div>
@@ -506,9 +506,11 @@
             <div class="d-flex justify-content-between align-items-center mb-3">
               <div>
                 <div class="card-heading mb-1">Monitoring SPP & Tagihan Siswa</div>
-                <p class="page-subtitle mb-0">Status invoice tagihan SPP periode berjalan November 2026.</p>
+                <!-- DATA_SPP_SUBTITLE_START -->
+                <p class="page-subtitle mb-0" id="sppMonitoringSubtitle">Status invoice tagihan SPP periode berjalan.</p>
+                <!-- DATA_SPP_SUBTITLE_END -->
               </div>
-              <a href="pembayaran.html" class="btn-outline-custom">
+              <a href="pembayaran.html" onclick="return navigateMenu('Pembayaran', 'pembayaran.html');" class="btn-outline-custom">
                 <i class="bi bi-receipt"></i> Buka Kas Pembayaran
               </a>
             </div>
@@ -525,96 +527,18 @@
                   </tr>
                 </thead>
                 <tbody>
-                  <!-- Row 1: Lunas -->
+                  <!-- DATA_SPP_MONITORING_START -->
                   <tr>
-                    <td>
-                      <strong class="text-dark">INV-2026-001</strong>
-                      <div class="small text-muted">Jatuh tempo: 31 Okt 2026</div>
-                    </td>
-                    <td>
-                      <div class="fw-bold">Ahmad Farhan</div>
-                      <div class="small text-muted">Calistung (SD)</div>
-                    </td>
-                    <td>
-                      <strong class="text-success">Rp 350.000</strong>
-                    </td>
-                    <td class="text-end">
-                      <span class="badge-status badge-status-lunas mb-1">LUNAS</span>
-                      <div class="small text-muted">Kwitansi #KWT-001</div>
-                    </td>
+                    <td colspan="4" class="text-center py-4 text-muted">Memuat data tagihan SPP dari database Neon...</td>
                   </tr>
-
-                  <!-- Row 2: Belum Lunas -->
-                  <tr>
-                    <td>
-                      <strong class="text-dark">INV-2026-002</strong>
-                      <div class="small text-muted">Jatuh tempo: 10 Nov 2026</div>
-                    </td>
-                    <td>
-                      <div class="fw-bold">Nabila Putri</div>
-                      <div class="small text-muted">Matematika SD</div>
-                    </td>
-                    <td>
-                      <strong>Rp 350.000</strong>
-                    </td>
-                    <td class="text-end">
-                      <span class="badge-status badge-status-belum mb-1">BELUM LUNAS</span>
-                      <div>
-                        <a href="pembayaran.html" class="small text-decoration-none fw-semibold text-primary">Bayar Sekarang &rarr;</a>
-                      </div>
-                    </td>
-                  </tr>
-
-                  <!-- Row 3: Menunggak -->
-                  <tr>
-                    <td>
-                      <strong class="text-dark">INV-2026-003</strong>
-                      <div class="small text-danger fw-semibold">Jatuh tempo: 25 Okt 2026</div>
-                    </td>
-                    <td>
-                      <div class="fw-bold">Dimas Anggara</div>
-                      <div class="small text-muted">Matematika SMP</div>
-                    </td>
-                    <td>
-                      <strong class="text-danger">Rp 400.000</strong>
-                    </td>
-                    <td class="text-end">
-                      <span class="badge-status badge-status-menunggak mb-1">MENUNGGAK</span>
-                      <div>
-                        <a href="https://wa.me/6285655556666?text=Halo%20Bpk.%20Bambang,%20mengingatkan%20tagihan%20SPP%20Optimatika%20an.%20Dimas%20Anggara" target="_blank" class="small text-decoration-none fw-semibold text-success">
-                          <i class="bi bi-whatsapp"></i> Ingatkan Wali
-                        </a>
-                      </div>
-                    </td>
-                  </tr>
-
-                  <!-- Row 4: Belum Lunas -->
-                  <tr>
-                    <td>
-                      <strong class="text-dark">INV-2026-004</strong>
-                      <div class="small text-muted">Jatuh tempo: 15 Nov 2026</div>
-                    </td>
-                    <td>
-                      <div class="fw-bold">Zahra Amelia</div>
-                      <div class="small text-muted">Persiapan UTBK (SMA)</div>
-                    </td>
-                    <td>
-                      <strong>Rp 550.000</strong>
-                    </td>
-                    <td class="text-end">
-                      <span class="badge-status badge-status-belum mb-1">BELUM LUNAS</span>
-                      <div>
-                        <a href="pembayaran.html" class="small text-decoration-none fw-semibold text-primary">Bayar Sekarang &rarr;</a>
-                      </div>
-                    </td>
-                  </tr>
+                  <!-- DATA_SPP_MONITORING_END -->
                 </tbody>
               </table>
             </div>
 
             <div class="mt-3 pt-3 border-top d-flex justify-content-between align-items-center">
               <span class="small text-muted">Terintegrasi dengan kwitansi resmi bimbel</span>
-              <a href="tagihan.html" class="btn-outline-custom">
+              <a href="tagihan.html" onclick="return navigateMenu('Tagihan', 'tagihan.html');" class="btn-outline-custom">
                 <span>Terbitkan Tagihan Baru</span> <i class="bi bi-arrow-right"></i>
               </a>
             </div>
@@ -1169,6 +1093,24 @@
 
     function focusPresensi() {
       document.getElementById('attendanceWidgetArea').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function navigateMenu(menuName, fallbackUrl) {
+      try {
+        if (window.parent && window.parent !== window && window.parent.document) {
+          const sidebarBtns = window.parent.document.querySelectorAll('section[data-testid="stSidebar"] button');
+          for (const btn of sidebarBtns) {
+            if (btn.innerText && btn.innerText.trim().toLowerCase() === String(menuName || '').toLowerCase()) {
+              btn.click();
+              return false;
+            }
+          }
+          alert(`Menu "${menuName}" hanya tersedia untuk Administrator.`);
+          return false;
+        }
+      } catch (_) {}
+      window.location.href = fallbackUrl;
+      return false;
     }
 
     function bukaModalSiswaBaru() {

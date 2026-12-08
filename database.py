@@ -837,6 +837,130 @@ def strip_dashboard_kpi_row(raw_html):
     return raw_html
 
 
+def _format_wa_phone(phone_str):
+    """Mengubah nomor telepon Indonesia menjadi format wa.me (62...), atau string kosong jika tidak valid."""
+    digits = re.sub(r"\D+", "", str(phone_str or ""))
+    if not digits:
+        return ""
+    if digits.startswith("0"):
+        digits = "62" + digits[1:]
+    elif digits.startswith("8"):
+        digits = "62" + digits
+    return digits
+
+
+def inject_dashboard_spp_monitoring_html(raw_html, summary=None):
+    """Menyinkronkan tabel Monitoring SPP & Tagihan Siswa di dashboard.html dari tabel bills & students.program_id."""
+    if summary is None:
+        summary = get_billing_summary()
+    bills = summary.get("bills") or []
+
+    sub_start = "<!-- DATA_SPP_SUBTITLE_START -->"
+    sub_end = "<!-- DATA_SPP_SUBTITLE_END -->"
+    recent_bills = bills[:5]
+    if sub_start in raw_html and sub_end in raw_html:
+        if bills:
+            latest_period = str(bills[0].get("period") or "Berjalan")
+            sub_text = (
+                f"Menampilkan {len(recent_bills)} tagihan terbaru dari total {len(bills)} tagihan "
+                f"(periode {html_lib.escape(latest_period)})."
+            )
+        else:
+            sub_text = "Belum ada invoice tagihan SPP yang diterbitkan."
+        before_sub = raw_html.split(sub_start, 1)[0]
+        after_sub = raw_html.split(sub_end, 1)[1]
+        raw_html = (
+            f"{before_sub}{sub_start}\n"
+            f'                <p class="page-subtitle mb-0" id="sppMonitoringSubtitle">{sub_text}</p>\n'
+            f"                {sub_end}{after_sub}"
+        )
+
+    spp_start = "<!-- DATA_SPP_MONITORING_START -->"
+    spp_end = "<!-- DATA_SPP_MONITORING_END -->"
+    if spp_start in raw_html and spp_end in raw_html:
+        if not recent_bills:
+            rows_html = (
+                '                  <tr><td colspan="4" class="text-center py-4 text-muted">'
+                "Belum ada data tagihan SPP di database Neon.</td></tr>\n"
+            )
+        else:
+            from urllib.parse import quote
+            rows_list = []
+            for b in recent_bills:
+                inv_no = html_lib.escape(str(b.get("invoice_no") or "-"))
+                stu_name = html_lib.escape(str(b.get("student_name") or "Siswa"))
+                prog_name = html_lib.escape(str(b.get("program_name") or "Bimbel"))
+                due_str = html_lib.escape(str(b.get("due_date_str") or "-"))
+                amt_str = html_lib.escape(format_rupiah(b.get("total_amount") or 0))
+
+                if b.get("is_lunas"):
+                    due_cls = "small text-muted"
+                    amt_cls = "text-success"
+                    rcpt = html_lib.escape(str(b.get("receipt_no") or "-"))
+                    status_html = (
+                        '<span class="badge-status badge-status-lunas mb-1">LUNAS</span>\n'
+                        f'                      <div class="small text-muted">Kwitansi #{rcpt}</div>'
+                    )
+                elif str(b.get("status") or "").lower() == "menunggak":
+                    due_cls = "small text-danger fw-semibold"
+                    amt_cls = "text-danger"
+                    wa_num = _format_wa_phone(b.get("phone"))
+                    if wa_num:
+                        wali = str(b.get("guardian_name") or "Bapak/Ibu").strip()
+                        msg = quote(
+                            f"Halo {wali}, mengingatkan tagihan SPP Optimatika an. {b.get('student_name', '')} "
+                            f"({b.get('invoice_no', '')}) sebesar {format_rupiah(b.get('total_amount') or 0)}."
+                        )
+                        action_link = (
+                            f'<a href="https://wa.me/{wa_num}?text={msg}" target="_blank" '
+                            'class="small text-decoration-none fw-semibold text-success">'
+                            '<i class="bi bi-whatsapp"></i> Ingatkan Wali</a>'
+                        )
+                    else:
+                        action_link = (
+                            '<a href="pembayaran.html" onclick="return navigateMenu(\'Pembayaran\', \'pembayaran.html\');" '
+                            'class="small text-decoration-none fw-semibold text-danger">'
+                            'Bayar Sekarang &rarr;</a>'
+                        )
+                    status_html = (
+                        '<span class="badge-status badge-status-menunggak mb-1">MENUNGGAK</span>\n'
+                        f'                      <div>{action_link}</div>'
+                    )
+                else:
+                    due_cls = "small text-muted"
+                    amt_cls = "text-dark"
+                    status_html = (
+                        '<span class="badge-status badge-status-belum mb-1">BELUM LUNAS</span>\n'
+                        '                      <div><a href="pembayaran.html" onclick="return navigateMenu(\'Pembayaran\', \'pembayaran.html\');" class="small text-decoration-none fw-semibold text-primary">Bayar Sekarang &rarr;</a></div>'
+                    )
+
+                rows_list.append(
+                    f"""                  <tr>
+                    <td>
+                      <strong class="text-dark">{inv_no}</strong>
+                      <div class="{due_cls}">Jatuh tempo: {due_str}</div>
+                    </td>
+                    <td>
+                      <div class="fw-bold">{stu_name}</div>
+                      <div class="small text-muted">{prog_name}</div>
+                    </td>
+                    <td>
+                      <strong class="{amt_cls}">{amt_str}</strong>
+                    </td>
+                    <td class="text-end">
+                      {status_html}
+                    </td>
+                  </tr>"""
+                )
+            rows_html = "\n".join(rows_list) + "\n"
+
+        before_spp = raw_html.split(spp_start, 1)[0]
+        after_spp = raw_html.split(spp_end, 1)[1]
+        raw_html = f"{before_spp}{spp_start}\n{rows_html}                {spp_end}{after_spp}"
+
+    return raw_html
+
+
 def _normalize_program_label(text):
     """Menormalisasi nama program/bidang tutor agar perbandingan tahan spasi di sekitar tanda kurung."""
     s = re.sub(r'\s+', ' ', str(text or '').strip().lower())
@@ -1625,16 +1749,20 @@ def get_billing_summary():
                 b.invoice_no,
                 COALESCE(st.name, b.student_name, 'Siswa') AS student_name,
                 COALESCE(pr.name, b.program_name, 'Bimbel') AS program_name,
+                COALESCE(pr.level, '') AS program_level,
+                COALESCE(st.guardian_name, '') AS guardian_name,
+                COALESCE(st.phone, '') AS phone,
                 COALESCE(b.period, 'Oktober 2026') AS period,
                 b.amount AS total_amount,
                 b.due_date,
                 COALESCE(SUM(p.amount), 0) AS paid_amount,
-                COUNT(p.id) AS payment_count
+                COUNT(p.id) AS payment_count,
+                MAX(p.receipt_no) AS receipt_no
             FROM bills b
             LEFT JOIN students st ON b.student_id = st.id
             LEFT JOIN programs pr ON st.program_id = pr.id
             LEFT JOIN payments p ON b.id = p.bill_id
-            GROUP BY b.id, b.invoice_no, st.name, b.student_name, pr.name, b.program_name, b.period, b.amount, b.due_date
+            GROUP BY b.id, b.invoice_no, st.name, b.student_name, pr.name, pr.level, st.guardian_name, st.phone, b.program_name, b.period, b.amount, b.due_date
             ORDER BY b.id ASC;
         """
         if PSYCOPG_V3:
@@ -1692,6 +1820,10 @@ def get_billing_summary():
             "invoice_no": str(r["invoice_no"]),
             "student_name": str(r["student_name"]),
             "program_name": str(r["program_name"]),
+            "program_level": str(r.get("program_level") or ""),
+            "guardian_name": str(r.get("guardian_name") or ""),
+            "phone": str(r.get("phone") or ""),
+            "receipt_no": str(r.get("receipt_no") or ""),
             "period": str(r.get("period") or "Oktober 2026"),
             "total_amount": total_amt,
             "paid_amount": paid_amt,
@@ -2536,7 +2668,9 @@ def sync_dashboard_ke_html(day_name=None):
     except Exception:
         pass
     try:
-        new_content = inject_dashboard_billing_kpi_html(new_content)
+        billing_sum = get_billing_summary()
+        new_content = inject_dashboard_billing_kpi_html(new_content, billing_stats=get_dashboard_billing_stats(summary=billing_sum))
+        new_content = inject_dashboard_spp_monitoring_html(new_content, summary=billing_sum)
     except Exception:
         pass
     with open(DASHBOARD_HTML_FILE, 'w', encoding='utf-8') as f:
@@ -2578,10 +2712,11 @@ def sync_pembayaran_ke_html():
             rows_list.append(row)
         rows_html = "\n".join(rows_list) + "\n"
 
+    unpaid_bills = [b for b in bills if not b.get("is_lunas") and int(b.get("remaining_amount") or 0) > 0]
     options_html = "\n".join(
-        f'                <option value="{b["bill_id"]}" data-sisa="{b["remaining_amount"]}" data-paid="{b["paid_amount"]}" data-total="{b["total_amount"]}">{html_lib.escape(b["student_name"])} ({html_lib.escape(b["period"])}) · sisa {format_rupiah(b["remaining_amount"])}</option>'
-        for b in bills
-    )
+        f'                <option value="{b["bill_id"]}" data-sisa="{b["remaining_amount"]}" data-paid="{b["paid_amount"]}" data-total="{b["total_amount"]}">{html_lib.escape(b["student_name"])} ({html_lib.escape(b["period"])}) · tagihan {format_rupiah(b["remaining_amount"])}</option>'
+        for b in unpaid_bills
+    ) or ('                <option value="">Semua tagihan sudah lunas</option>' if bills else '                <option value="">Belum ada tagihan</option>')
 
     try:
         students = get_students()
