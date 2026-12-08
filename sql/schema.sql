@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS programs (
     name VARCHAR(150) NOT NULL,
     level VARCHAR(60) NOT NULL, -- Prasekolah - SD I, Prasekolah - SD VI, SD I - VI, SMP I - III, SD, SMP, SMA
     sessions_per_month INTEGER NOT NULL DEFAULT 8,
+    price NUMERIC(12, 2),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -42,6 +43,7 @@ CREATE TABLE IF NOT EXISTS students (
     guardian_name VARCHAR(150) NOT NULL,
     phone VARCHAR(30) NOT NULL,
     program_id INTEGER REFERENCES programs(id) ON DELETE SET NULL,
+    registration_date DATE DEFAULT CURRENT_DATE,
     status VARCHAR(20) DEFAULT 'Aktif',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -61,7 +63,7 @@ CREATE TABLE IF NOT EXISTS study_groups (
 CREATE TABLE IF NOT EXISTS schedules (
     id SERIAL PRIMARY KEY,
     study_group_id INTEGER REFERENCES study_groups(id) ON DELETE CASCADE,
-    day VARCHAR(20) NOT NULL, -- Senin, Selasa, dst.
+    day VARCHAR(20) NOT NULL, -- Senin, Selasa, Rabu, Kamis, Jumat
     start_time VARCHAR(10) NOT NULL, -- 15:30
     end_time VARCHAR(10) NOT NULL,   -- 17:00
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP

@@ -175,7 +175,6 @@
                 <option value="Rabu">Rabu</option>
                 <option value="Kamis">Kamis</option>
                 <option value="Jumat">Jumat</option>
-                <option value="Sabtu">Sabtu</option>
               </select>
             </div>
 
@@ -187,8 +186,7 @@
                 <option value="Rabu">Rabu</option>
                 <option value="Kamis">Kamis</option>
                 <option value="Jumat">Jumat</option>
-                <option value="Sabtu">Sabtu</option>
-                <option value="Minggu">Minggu</option>
+                <option value="Senin">Senin</option>
               </select>
             </div>
 
@@ -757,11 +755,30 @@
       document.getElementById('infoPencocokanStatus').textContent = `Ditemukan jadwal pengganti untuk ${nama} (${program}) pada hari ${hariTujuan}`;
     }
 
+    function findStudentOtherGroup(namaSiswa, excludeGroupKey = null) {
+      const target = String(namaSiswa || '').trim().toLowerCase();
+      for (const [k, members] of Object.entries(kelompokState)) {
+        if (excludeGroupKey && k === excludeGroupKey) continue;
+        const found = (members || []).some(item => {
+          const itemNama = (typeof item === 'object') ? item.name : item;
+          return String(itemNama || '').trim().toLowerCase() === target;
+        });
+        if (found) return k;
+      }
+      return null;
+    }
+
     // 3. Eksekusi Daftarkan Siswa ke Kelas Pengganti (Inhal)
     function eksekusiDaftarInhal(namaSiswa, groupKey, groupName, ruang, jam, tutor, hariTujuan) {
       const hariAsal = document.getElementById('inhalHariAsal').value;
       const program = document.getElementById('inhalProgram').value;
       const alasan = 'Sakit (Ketinggalan materi)';
+
+      const otherKey = findStudentOtherGroup(namaSiswa, groupKey);
+      if (otherKey) {
+        alert(`❌ Siswa "${namaSiswa}" sudah terdaftar di kelompok "${otherKey}". Satu siswa tidak dapat didaftarkan ke kelompok lain sebelum dikeluarkan dari kelompok sebelumnya!`);
+        return;
+      }
 
       // Validasi kuota maks 5 siswa
       const currentList = kelompokState[groupKey] || [];
@@ -818,6 +835,12 @@
     function handleTambahSiswaReguler() {
       const groupKey = document.getElementById('selectKelompok').value;
       const namaSiswa = document.getElementById('selectSiswa').value;
+
+      const otherKey = findStudentOtherGroup(namaSiswa, groupKey);
+      if (otherKey) {
+        alert(`❌ Siswa "${namaSiswa}" sudah terdaftar di kelompok "${otherKey}"! Tidak dapat didaftarkan ke kelompok lain sebelum dikeluarkan dari kelompok sebelumnya.`);
+        return;
+      }
 
       const currentList = kelompokState[groupKey] || [];
       if (currentList.length >= 5) {

@@ -6,6 +6,7 @@
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 
 :root {
+  color-scheme: light;
   --sidebar-bg: #131f38;
   --sidebar-hover: rgba(255, 255, 255, 0.08);
   --sidebar-text: #8ea3c7;
@@ -229,8 +230,11 @@ body {
   border-radius: 10px;
   padding: 8px 14px;
   font-size: 14.5px;
-  color: #1e293b;
-  background-color: #ffffff;
+  color: #000000 !important;
+  -webkit-text-fill-color: #000000 !important;
+  caret-color: #000000 !important;
+  background-color: #ffffff !important;
+  color-scheme: light;
   transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
   width: 100%;
 }
@@ -239,10 +243,18 @@ body {
   border-color: #2563eb;
   outline: none;
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  color: #000000 !important;
+  -webkit-text-fill-color: #000000 !important;
 }
 
 .form-control-custom::placeholder {
-  color: #94a3b8;
+  color: #94a3b8 !important;
+  -webkit-text-fill-color: #94a3b8 !important;
+}
+
+.form-control-custom option, .form-select-custom option {
+  color: #000000 !important;
+  background-color: #ffffff !important;
 }
 
 .btn-primary-custom {

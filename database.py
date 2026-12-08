@@ -75,34 +75,56 @@ get_connection = create_new_connection
 # 2. FUNGSI PENGELOLAAN DATA PROGRAM (CRUD)
 # =============================================================================
 
+def _ensure_program_tariff_column(conn):
+    """Memastikan kolom tarif/harga (price) tersedia pada tabel programs."""
+    with conn.cursor() as cur:
+        try:
+            cur.execute("ALTER TABLE programs ADD COLUMN IF NOT EXISTS price NUMERIC(12, 2);")
+            conn.commit()
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+
+
 def get_programs():
-    """Mengambil semua daftar program dari database Neon PostgreSQL"""
+    """Mengambil semua daftar program beserta tarifnya dari database Neon PostgreSQL"""
     conn = create_new_connection()
     try:
+        _ensure_program_tariff_column(conn)
         if PSYCOPG_V3:
             with conn.cursor(row_factory=dict_row) as cur:
-                cur.execute("SELECT id, name, level, sessions_per_month FROM programs ORDER BY id ASC;")
-                return cur.fetchall()
+                cur.execute("SELECT id, name, level, sessions_per_month, price FROM programs ORDER BY id ASC;")
+                rows = cur.fetchall()
         else:
             with conn.cursor(cursor_factory=psycopg.extras.RealDictCursor) as cur:
-                cur.execute("SELECT id, name, level, sessions_per_month FROM programs ORDER BY id ASC;")
-                return [dict(r) for r in cur.fetchall()]
+                cur.execute("SELECT id, name, level, sessions_per_month, price FROM programs ORDER BY id ASC;")
+                rows = [dict(r) for r in cur.fetchall()]
+        for r in rows:
+            raw_price = r.get("price")
+            r["price"] = int(round(float(raw_price))) if raw_price is not None and float(raw_price) > 0 else None
+        return rows
     finally:
         conn.close()
 
 
-def add_program(name, level, sessions=8):
+def add_program(name, level, sessions=8, price=None):
     """Menambahkan program baru ke database Neon PostgreSQL"""
     conn = create_new_connection()
     try:
+        _ensure_program_tariff_column(conn)
+        parsed_price = int(round(float(price))) if price is not None and str(price).strip() != "" else None
+        if parsed_price is not None and parsed_price <= 0:
+            raise ValueError("Harga/tarif program harus lebih besar dari Rp 0.")
         with conn.cursor() as cur:
             try:
                 cur.execute("ALTER TABLE programs ALTER COLUMN level TYPE VARCHAR(60);")
             except Exception:
                 pass
             cur.execute(
-                "INSERT INTO programs (name, level, sessions_per_month) VALUES (%s, %s, %s) RETURNING id;",
-                (name, level, sessions)
+                "INSERT INTO programs (name, level, sessions_per_month, price) VALUES (%s, %s, %s, %s) RETURNING id;",
+                (name, level, sessions, parsed_price)
             )
             new_id = cur.fetchone()[0]
         conn.commit()
@@ -127,28 +149,72 @@ def delete_program(identifier):
         conn.close()
 
 
-def update_program(identifier, name, level, sessions=8):
+def update_program(identifier, name, level, sessions=8, price=None):
     """Memperbarui data program berdasarkan ID atau Nama di database Neon PostgreSQL"""
     conn = create_new_connection()
     try:
+        _ensure_program_tariff_column(conn)
+        has_price = price is not None and str(price).strip() != ""
+        parsed_price = int(round(float(price))) if has_price else None
+        if parsed_price is not None and parsed_price <= 0:
+            raise ValueError("Harga/tarif program harus lebih besar dari Rp 0.")
         with conn.cursor() as cur:
             try:
                 cur.execute("ALTER TABLE programs ALTER COLUMN level TYPE VARCHAR(60);")
             except Exception:
                 pass
             if isinstance(identifier, int) or (isinstance(identifier, str) and identifier.isdigit()):
-                cur.execute(
-                    "UPDATE programs SET name = %s, level = %s, sessions_per_month = %s WHERE id = %s;",
-                    (name, level, int(sessions), int(identifier))
-                )
+                if has_price:
+                    cur.execute(
+                        "UPDATE programs SET name = %s, level = %s, sessions_per_month = %s, price = %s WHERE id = %s;",
+                        (name, level, int(sessions), parsed_price, int(identifier))
+                    )
+                else:
+                    cur.execute(
+                        "UPDATE programs SET name = %s, level = %s, sessions_per_month = %s WHERE id = %s;",
+                        (name, level, int(sessions), int(identifier))
+                    )
             else:
-                cur.execute(
-                    "UPDATE programs SET level = %s, sessions_per_month = %s WHERE name = %s;",
-                    (level, int(sessions), identifier)
-                )
+                if has_price:
+                    cur.execute(
+                        "UPDATE programs SET level = %s, sessions_per_month = %s, price = %s WHERE name = %s;",
+                        (level, int(sessions), parsed_price, identifier)
+                    )
+                else:
+                    cur.execute(
+                        "UPDATE programs SET level = %s, sessions_per_month = %s WHERE name = %s;",
+                        (level, int(sessions), identifier)
+                    )
             updated = cur.rowcount > 0
         conn.commit()
         return updated
+    finally:
+        conn.close()
+
+
+def set_program_price(program_id, price):
+    """Menetapkan atau memperbarui tarif harga bulanan untuk suatu program belajar."""
+    if not program_id:
+        raise ValueError("ID program wajib dipilih.")
+    try:
+        amt = int(round(float(price or 0)))
+    except (TypeError, ValueError):
+        raise ValueError("Nominal tarif program tidak valid.")
+    if amt <= 0:
+        raise ValueError("Tarif program harus lebih besar dari Rp 0.")
+
+    conn = create_new_connection()
+    try:
+        _ensure_program_tariff_column(conn)
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE programs SET price = %s WHERE id = %s;",
+                (amt, int(program_id)),
+            )
+            if cur.rowcount == 0:
+                raise ValueError(f"Program dengan ID {program_id} tidak ditemukan.")
+        conn.commit()
+        return amt
     finally:
         conn.close()
 
@@ -326,6 +392,17 @@ HARI_ID = {
     5: "Sabtu",
     6: "Minggu",
 }
+
+ALLOWED_SCHEDULE_DAYS = ("Senin", "Selasa", "Rabu", "Kamis", "Jumat")
+
+
+def _validate_schedule_day(day):
+    """Memastikan hari jadwal program hanya berada pada Senin s/d Jumat."""
+    clean = str(day or "").strip().lower()
+    mapping = {d.lower(): d for d in ALLOWED_SCHEDULE_DAYS}
+    if clean not in mapping:
+        raise ValueError("Jadwal program hanya dapat diatur pada hari Senin s/d Jumat.")
+    return mapping[clean]
 
 
 def _fetch_schedules(room_id=None):
@@ -564,7 +641,8 @@ def inject_dashboard_jadwal_html(raw_html, payload=None):
         str(s.get("day") or "").strip().lower() == str(hari_ini).strip().lower()
         for s in all_scheds
     )
-    default_day = hari_ini if (has_today or not all_scheds) else "Semua"
+    is_weekday = hari_ini in ALLOWED_SCHEDULE_DAYS
+    default_day = hari_ini if (is_weekday and (has_today or not all_scheds)) else "Semua"
     rows_html = build_dashboard_jadwal_rows_html(all_scheds, default_day)
 
     start_tag = "<!-- DATA_JADWAL_HARI_INI_START -->"
@@ -574,7 +652,7 @@ def inject_dashboard_jadwal_html(raw_html, payload=None):
         after = raw_html.split(end_tag, 1)[1]
         raw_html = f"{before}{start_tag}\n{rows_html}                {end_tag}{after}"
 
-    for day_opt in ("Semua", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"):
+    for day_opt in ("Semua", "Senin", "Selasa", "Rabu", "Kamis", "Jumat"):
         sel_attr = " selected" if day_opt.lower() == default_day.lower() else ""
         raw_html = re.sub(
             rf'<option value="{day_opt}"(?:\s+selected)?>',
@@ -852,11 +930,16 @@ def _check_schedule_conflict(cur, day, start_time, end_time, room_id=None, tutor
 
 def check_conflict(day, start_time, end_time, room_id=None, tutor_id=None, exclude_schedule_id=None):
     """Memeriksa apakah terdapat bentrok jadwal pada hari, jam, ruang, atau tutor tertentu di Neon PostgreSQL."""
+    try:
+        valid_day = _validate_schedule_day(day)
+    except ValueError as e:
+        return {"conflict": True, "message": str(e)}
+
     conn = create_new_connection()
     try:
         with conn.cursor() as cur:
             try:
-                _check_schedule_conflict(cur, day, start_time, end_time, room_id=room_id, tutor_id=tutor_id, exclude_schedule_id=exclude_schedule_id)
+                _check_schedule_conflict(cur, valid_day, start_time, end_time, room_id=room_id, tutor_id=tutor_id, exclude_schedule_id=exclude_schedule_id)
                 return {"conflict": False, "message": "Jadwal dan ruangan aman (tidak bentrok)."}
             except ValueError as e:
                 return {"conflict": True, "message": str(e)}
@@ -866,6 +949,7 @@ def check_conflict(day, start_time, end_time, room_id=None, tutor_id=None, exclu
 
 def add_room_schedule(room_id, tutor_id, program_id, day, start_time, end_time, group_name=None):
     """Memeriksa bentrok lalu menambahkan jadwal kelas ke study_groups & schedules di Neon PostgreSQL."""
+    valid_day = _validate_schedule_day(day)
     start_clean = str(start_time or "").strip()
     end_clean = str(end_time or "").strip()
     if not start_clean or not end_clean:
@@ -877,7 +961,7 @@ def add_room_schedule(room_id, tutor_id, program_id, day, start_time, end_time, 
     try:
         with conn.cursor() as cur:
             _check_tutor_specialty(cur, program_id, tutor_id)
-            _check_schedule_conflict(cur, day, start_clean, end_clean, room_id=room_id, tutor_id=tutor_id)
+            _check_schedule_conflict(cur, valid_day, start_clean, end_clean, room_id=room_id, tutor_id=tutor_id)
 
             if not group_name:
                 prog_label = "Kelas"
@@ -909,7 +993,7 @@ def add_room_schedule(room_id, tutor_id, program_id, day, start_time, end_time, 
                 VALUES (%s, %s, %s, %s)
                 RETURNING id;
                 """,
-                (sg_id, day, start_clean, end_clean),
+                (sg_id, valid_day, start_clean, end_clean),
             )
             sched_id = cur.fetchone()[0]
         conn.commit()
@@ -939,6 +1023,7 @@ delete_schedule = delete_room_schedule
 
 def update_room_schedule(schedule_id, room_id, tutor_id, program_id, day, start_time, end_time, group_name=None):
     """Memeriksa bentrok lalu memperbarui jadwal kelas di schedules & study_groups Neon PostgreSQL."""
+    valid_day = _validate_schedule_day(day)
     start_clean = str(start_time or "").strip()
     end_clean = str(end_time or "").strip()
     if not start_clean or not end_clean:
@@ -950,7 +1035,7 @@ def update_room_schedule(schedule_id, room_id, tutor_id, program_id, day, start_
     try:
         with conn.cursor() as cur:
             _check_tutor_specialty(cur, program_id, tutor_id)
-            _check_schedule_conflict(cur, day, start_clean, end_clean, room_id=room_id, tutor_id=tutor_id, exclude_schedule_id=int(schedule_id))
+            _check_schedule_conflict(cur, valid_day, start_clean, end_clean, room_id=room_id, tutor_id=tutor_id, exclude_schedule_id=int(schedule_id))
 
             cur.execute("SELECT study_group_id FROM schedules WHERE id = %s;", (int(schedule_id),))
             row = cur.fetchone()
@@ -989,7 +1074,7 @@ def update_room_schedule(schedule_id, room_id, tutor_id, program_id, day, start_
                 SET day = %s, start_time = %s, end_time = %s
                 WHERE id = %s;
                 """,
-                (day, start_clean, end_clean, int(schedule_id)),
+                (valid_day, start_clean, end_clean, int(schedule_id)),
             )
             updated = cur.rowcount > 0
         conn.commit()
@@ -1176,6 +1261,26 @@ def get_study_groups():
         conn.close()
 
 
+def _check_student_not_in_any_group(cur, student_id):
+    """Memastikan siswa belum terdaftar di kelompok belajar lain sebelum didaftarkan."""
+    cur.execute(
+        """
+        SELECT sg.id, sg.name, COALESCE(p.name, sg.name, '-') AS prog_name
+        FROM study_groups sg
+        LEFT JOIN programs p ON sg.program_id = p.id
+        WHERE sg.student_id = %s
+        LIMIT 1;
+        """,
+        (int(student_id),),
+    )
+    existing = cur.fetchone()
+    if existing:
+        raise ValueError(
+            f"Siswa sudah terdaftar di kelompok '{existing[1]}' ({existing[2]})! "
+            "Siswa tidak dapat didaftarkan ke kelompok lain sebelum dikeluarkan dari kelompok tersebut."
+        )
+
+
 def add_study_group(name, program_id, tutor_id=None, room_id=None, student_id=None):
     """Menambahkan kelompok belajar baru ke tabel study_groups di Neon PostgreSQL."""
     clean_name = str(name or "").strip()
@@ -1187,6 +1292,8 @@ def add_study_group(name, program_id, tutor_id=None, room_id=None, student_id=No
         _ensure_study_group_tables(conn)
         with conn.cursor() as cur:
             _check_tutor_specialty(cur, program_id, tutor_id)
+            if student_id:
+                _check_student_not_in_any_group(cur, student_id)
             cur.execute(
                 """
                 INSERT INTO study_groups (name, program_id, tutor_id, room_id, student_id)
@@ -1272,6 +1379,8 @@ def add_study_group_member(group_id, student_id, is_inhal=False, source_day=None
             if any(r[1] == int(student_id) for r in siblings):
                 raise ValueError("Siswa sudah terdaftar di kelompok ini!")
 
+            _check_student_not_in_any_group(cur, student_id)
+
             filled_count = sum(1 for r in siblings if r[1] is not None)
             if filled_count >= capacity:
                 raise ValueError(
@@ -1334,8 +1443,22 @@ def format_rupiah(nominal):
     return f"Rp {val:,}".replace(",", ".")
 
 
-def _parse_period_ym_and_due(period, due_day=10):
-    """Menghitung kode YYYYMM dan tanggal jatuh tempo (default tanggal 10) sesuai periode tagihan."""
+def _parse_date_only(val):
+    """Mengonversi datetime/date/string YYYY-MM-DD menjadi objek date (atau None)."""
+    if val is None:
+        return None
+    if isinstance(val, datetime):
+        return val.date()
+    if isinstance(val, date):
+        return val
+    try:
+        return datetime.strptime(str(val)[:10], "%Y-%m-%d").date()
+    except Exception:
+        return None
+
+
+def _parse_period_ym_and_due(period, due_day=5):
+    """Menghitung kode YYYYMM dan tanggal jatuh tempo (default tanggal 5) sesuai periode tagihan."""
     today_wib = datetime.now(timezone(timedelta(hours=7))).date()
     bln_map = {
         'januari': 1, 'februari': 2, 'maret': 3, 'april': 4,
@@ -1351,20 +1474,47 @@ def _parse_period_ym_and_due(period, due_day=10):
     return f"{today_wib.year}{today_wib.month:02d}", date(today_wib.year, today_wib.month, due_day)
 
 
+def _compute_bill_due_date(period, registration_date=None, due_day=5):
+    """
+    Menghitung tanggal jatuh tempo tagihan (setiap tanggal 5).
+    Jika siswa mendaftar pada bulan & tahun periode setelah tanggal 5 (hari > 5),
+    maka tagihan jatuh tempo pada tanggal 5 bulan berikutnya.
+    """
+    _, base_due = _parse_period_ym_and_due(period, due_day=due_day)
+    reg_dt = _parse_date_only(registration_date)
+    if reg_dt and reg_dt.year == base_due.year and reg_dt.month == base_due.month and reg_dt.day > due_day:
+        if base_due.month == 12:
+            return date(base_due.year + 1, 1, due_day)
+        return date(base_due.year, base_due.month + 1, due_day)
+    return base_due
+
+
+def get_default_due_date(ref_date=None, due_day=5):
+    """Mengembalikan tanggal jatuh tempo default (tanggal 5 bulan berjalan atau bulan berikutnya jika > tgl 5)."""
+    dt = _parse_date_only(ref_date) or datetime.now(timezone(timedelta(hours=7))).date()
+    if dt.day > due_day:
+        if dt.month == 12:
+            return date(dt.year + 1, 1, due_day)
+        return date(dt.year, dt.month + 1, due_day)
+    return date(dt.year, dt.month, due_day)
+
+
 def _sync_period_due_dates(cur):
-    """Menyelaraskan due_date tagihan terbitan periode (TGH-YYYYMM-NNN) dengan kolom period."""
+    """Menyelaraskan due_date tagihan terbitan periode (TGH-YYYYMM-NNN) dengan aturan tanggal 5 & tanggal daftar siswa."""
     try:
         cur.execute(
             """
-            SELECT id, period, due_date
-            FROM bills
-            WHERE invoice_no ~ '^TGH-[0-9]{6}-[0-9]{3}$'
-              AND period IS NOT NULL;
+            SELECT b.id, b.period, b.due_date, s.registration_date, s.created_at
+            FROM bills b
+            LEFT JOIN students s ON b.student_id = s.id
+            WHERE b.invoice_no ~ '^TGH-[0-9]{6}-[0-9]{3}$'
+              AND b.period IS NOT NULL;
             """
         )
-        for b_id, b_period, b_due in cur.fetchall():
-            _, expected_due = _parse_period_ym_and_due(b_period)
-            current_due = b_due.date() if isinstance(b_due, datetime) else b_due
+        for b_id, b_period, b_due, s_reg, s_created in cur.fetchall():
+            reg_dt = _parse_date_only(s_reg) or _parse_date_only(s_created)
+            expected_due = _compute_bill_due_date(b_period, registration_date=reg_dt, due_day=5)
+            current_due = _parse_date_only(b_due)
             if current_due != expected_due:
                 cur.execute("UPDATE bills SET due_date = %s WHERE id = %s;", (expected_due, b_id))
     except Exception:
@@ -1453,15 +1603,15 @@ def _ensure_billing_tables_and_seed(conn):
             _sync_period_due_dates(cur)
         if bill_count == 0:
             today_wib = datetime.now(timezone(timedelta(hours=7))).date()
-            future_due = today_wib + timedelta(days=14)
-            past_due = today_wib - timedelta(days=14)
+            oct_due = date(2026, 10, 5)
+            nov_due = date(2026, 11, 5)
 
             seed_bills = [
-                ("TGH-202610-001", "Alya Putri", "Calistung", 200000, past_due, "Lunas", 200000, "KWT-202610-001", "Oktober 2026"),
-                ("TGH-202610-002", "Bagas Pratama", "Matematika SMP", 300000, past_due, "Belum Lunas", 150000, "KWT-202610-002", "Oktober 2026"),
-                ("TGH-202610-003", "Citra Maharani", "Persiapan UTBK", 450000, future_due, "Belum Lunas", 0, None, "Oktober 2026"),
-                ("TGH-202610-004", "Dimas Aditya", "Matematika SMP", 300000, past_due, "Belum Lunas", 0, None, "Oktober 2026"),
-                ("TGH-202610-005", "Eka Lestari", "Matematika SD", 250000, future_due, "Belum Lunas", 100000, "KWT-202610-003", "Oktober 2026"),
+                ("TGH-202610-001", "Alya Putri", "Calistung", 200000, oct_due, "Lunas", 200000, "KWT-202610-001", "Oktober 2026"),
+                ("TGH-202610-002", "Bagas Pratama", "Matematika SMP", 300000, oct_due, "Belum Lunas", 0, None, "Oktober 2026"),
+                ("TGH-202610-003", "Citra Maharani", "Persiapan UTBK", 450000, nov_due, "Belum Lunas", 0, None, "Oktober 2026"),
+                ("TGH-202610-004", "Dimas Aditya", "Matematika SMP", 300000, oct_due, "Belum Lunas", 0, None, "Oktober 2026"),
+                ("TGH-202610-005", "Eka Lestari", "Matematika SD", 250000, nov_due, "Belum Lunas", 0, None, "Oktober 2026"),
             ]
             for inv, sname, pname, amt, ddate, st, paid_amt, rcpt, prd in seed_bills:
                 cur.execute(
@@ -1604,7 +1754,7 @@ def add_bill(student_name, program_name, amount, due_date=None, student_id=None,
 
     today_wib = datetime.now(timezone(timedelta(hours=7))).date()
     if not due_date:
-        due_dt = today_wib + timedelta(days=14)
+        due_dt = get_default_due_date(today_wib)
     elif isinstance(due_date, datetime):
         due_dt = due_date.date()
     elif isinstance(due_date, date):
@@ -1613,7 +1763,7 @@ def add_bill(student_name, program_name, amount, due_date=None, student_id=None,
         try:
             due_dt = datetime.strptime(str(due_date)[:10], "%Y-%m-%d").date()
         except Exception:
-            due_dt = today_wib + timedelta(days=14)
+            due_dt = get_default_due_date(today_wib)
 
     resolved_period = (period or _format_indonesian_period(due_dt)).strip()
 
@@ -1674,9 +1824,12 @@ def add_payment(bill_id, amount, payment_method="Transfer Bank", notes=None):
             if amt <= 0:
                 raise ValueError("Nominal pembayaran harus lebih besar dari 0.")
 
-            remaining = bill_total - already_paid
-            if amt > remaining:
-                raise ValueError(f"Nominal pembayaran melebihi sisa tagihan ({format_rupiah(remaining)})!")
+            remaining = int(round(bill_total - already_paid))
+            if amt != remaining:
+                raise ValueError(
+                    f"Nominal yang diinput harus sesuai dengan tagihan ({format_rupiah(remaining)})! "
+                    "Pembayaran tidak melayani cicilan."
+                )
 
             rcpt_no = f"KWT-{datetime.now().strftime('%Y%m%d')}-{int(time.time() * 1000) % 10000:04d}"
             cur.execute(
@@ -1736,20 +1889,34 @@ def get_bills_by_period(period="Oktober 2026"):
 def publish_bills_for_period(period="Oktober 2026"):
     """
     Menerbitkan tagihan untuk seluruh siswa aktif pada periode tertentu di Neon PostgreSQL.
-    Jika sebagian siswa sudah punya tagihan di periode tsb, hanya menerbitkan untuk siswa aktif yang belum punya tagihan.
+    Validasi wajib: setiap siswa aktif harus terdaftar di suatu program dan program tsb harus memiliki tarif > 0.
+    Jatuh tempo selalu tanggal 5; jika siswa mendaftar pada bulan periode setelah tanggal 5, jatuh tempo bergeser ke tanggal 5 bulan berikutnya.
     """
     conn = create_new_connection()
     try:
+        _ensure_program_tariff_column(conn)
+        _ensure_student_tables_and_seed(conn)
         _ensure_billing_tables_and_seed(conn)
         with conn.cursor() as cur:
             cur.execute("""
-                SELECT s.id, s.name, COALESCE(p.name, 'Bimbel') AS program_name
+                SELECT
+                    s.id,
+                    s.name,
+                    s.program_id,
+                    s.registration_date,
+                    s.created_at,
+                    p.id AS prog_id,
+                    p.name AS program_name,
+                    p.price AS program_price
                 FROM students s
                 LEFT JOIN programs p ON s.program_id = p.id
-                WHERE LOWER(s.status) = 'aktif'
+                WHERE LOWER(COALESCE(s.status, 'Aktif')) = 'aktif'
                 ORDER BY s.id ASC;
             """)
             students = cur.fetchall()
+
+            if not students:
+                raise ValueError("Tidak ada siswa aktif yang terdaftar. Tambahkan siswa dan programnya terlebih dahulu.")
 
             cur.execute(
                 """
@@ -1767,38 +1934,35 @@ def publish_bills_for_period(period="Oktober 2026"):
                 if r[0] is None and r[1]
             }
 
-            if not students:
-                if existing_rows:
-                    return get_bills_by_period(period)
-                students_data = [
-                    (None, "Alya Putri", "Calistung", 200000),
-                    (None, "Bagas Pratama", "Matematika SMP", 300000),
-                    (None, "Citra Maharani", "Persiapan UTBK", 450000),
-                    (None, "Dimas Aditya", "Matematika SMP", 300000),
-                    (None, "Eka Lestari", "Matematika SD", 250000),
-                ]
-            else:
-                tarif_map = {
-                    "calistung": 200000,
-                    "matematika sd": 250000,
-                    "matematika smp": 300000,
-                    "ipa terpadu": 300000,
-                    "persiapan utbk": 450000,
-                }
-                students_data = []
-                for s in students:
-                    s_id, s_name, p_name = s[0], s[1], s[2] or "Bimbel"
-                    if s_id in existing_student_ids:
-                        continue
-                    if str(s_name or "").strip().lower() in existing_unlinked_names:
-                        continue
-                    tarif = tarif_map.get(p_name.strip().lower(), 250000)
-                    students_data.append((s_id, s_name, p_name, tarif))
+            students_data = []
+            for s in students:
+                s_id, s_name, s_prog_id, s_reg_date, s_created_at, p_id, p_name, p_price = s
+                if s_id in existing_student_ids:
+                    continue
+                if str(s_name or "").strip().lower() in existing_unlinked_names:
+                    continue
+
+                if s_prog_id is None or p_id is None:
+                    raise ValueError(
+                        f"Siswa '{s_name}' belum didaftarkan ke program belajar! "
+                        "Daftarkan siswa ke program di menu Siswa dan Wali terlebih dahulu."
+                    )
+
+                tarif_val = int(round(float(p_price or 0))) if p_price is not None else 0
+                if tarif_val <= 0:
+                    raise ValueError(
+                        f"Tarif/harga untuk program '{p_name}' (diikuti oleh {s_name}) belum ditetapkan! "
+                        "Tetapkan harga tarif di menu Tagihan terlebih dahulu."
+                    )
+
+                reg_dt = _parse_date_only(s_reg_date) or _parse_date_only(s_created_at)
+                due_dt = _compute_bill_due_date(period, registration_date=reg_dt, due_day=5)
+                students_data.append((s_id, s_name, p_name, tarif_val, due_dt))
 
             if not students_data:
                 return get_bills_by_period(period)
 
-            ym, due_dt = _parse_period_ym_and_due(period)
+            ym, _ = _parse_period_ym_and_due(period, due_day=5)
 
             cur.execute(
                 "SELECT invoice_no FROM bills WHERE invoice_no LIKE %s;",
@@ -1812,7 +1976,7 @@ def publish_bills_for_period(period="Oktober 2026"):
                     max_seq = max(max_seq, int(seq_m.group(1)))
 
             next_seq = max_seq + 1
-            for s_id, s_name, p_name, amt in students_data:
+            for s_id, s_name, p_name, amt, due_dt in students_data:
                 inv_no = f"TGH-{ym}-{next_seq:03d}"
                 while inv_no in used_invoices:
                     next_seq += 1
@@ -1842,8 +2006,9 @@ def _ensure_student_tables_and_seed(conn):
     """Memastikan struktur tabel students lengkap dan data awal siswa tersedia di Neon PostgreSQL"""
     try:
         with conn.cursor() as cur:
-            # 1. Pastikan kolom level ada
+            # 1. Pastikan kolom level & registration_date ada
             cur.execute("ALTER TABLE students ADD COLUMN IF NOT EXISTS level VARCHAR(20) DEFAULT 'SD';")
+            cur.execute("ALTER TABLE students ADD COLUMN IF NOT EXISTS registration_date DATE DEFAULT CURRENT_DATE;")
             try:
                 cur.execute("ALTER TABLE students ALTER COLUMN gender DROP NOT NULL;")
             except Exception:
@@ -1862,16 +2027,16 @@ def _ensure_student_tables_and_seed(conn):
             count = cur.fetchone()[0]
             if count == 0:
                 demo_students = [
-                    ('OPT-2026-001', 'Alya Putri', 'P', 'SD', 'Ibu Ratna', '0812-3456-7801', 'Aktif'),
-                    ('OPT-2026-002', 'Bagas Pratama', 'L', 'SMP', 'Bapak Hendra', '0813-2211-4402', 'Aktif'),
-                    ('OPT-2026-003', 'Citra Maharani', 'P', 'SMA', 'Ibu Sari', '0857-9012-3305', 'Aktif'),
-                    ('OPT-2026-004', 'Dimas Aditya', 'L', 'SMP', 'Bapak Joko', '0821-7788-9906', 'Aktif'),
-                    ('OPT-2026-005', 'Eka Lestari', 'P', 'SD', 'Ibu Wulan', '0878-1234-5507', 'Aktif'),
+                    ('OPT-2026-001', 'Alya Putri', 'P', 'SD', 'Ibu Ratna', '0812-3456-7801', 'Aktif', date(2026, 10, 2)),
+                    ('OPT-2026-002', 'Bagas Pratama', 'L', 'SMP', 'Bapak Hendra', '0813-2211-4402', 'Aktif', date(2026, 10, 4)),
+                    ('OPT-2026-003', 'Citra Maharani', 'P', 'SMA', 'Ibu Sari', '0857-9012-3305', 'Aktif', date(2026, 10, 10)),
+                    ('OPT-2026-004', 'Dimas Aditya', 'L', 'SMP', 'Bapak Joko', '0821-7788-9906', 'Aktif', date(2026, 10, 3)),
+                    ('OPT-2026-005', 'Eka Lestari', 'P', 'SD', 'Ibu Wulan', '0878-1234-5507', 'Aktif', date(2026, 10, 12)),
                 ]
                 cur.executemany(
                     """
-                    INSERT INTO students (nis, name, gender, level, guardian_name, phone, status)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    INSERT INTO students (nis, name, gender, level, guardian_name, phone, status, registration_date)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                     ON CONFLICT (nis) DO NOTHING;
                     """,
                     demo_students,
@@ -1888,6 +2053,7 @@ def get_students():
     """Mengambil semua daftar siswa dari database Neon PostgreSQL"""
     conn = create_new_connection()
     try:
+        _ensure_program_tariff_column(conn)
         _ensure_student_tables_and_seed(conn)
         query = """
             SELECT 
@@ -1900,7 +2066,9 @@ def get_students():
                 COALESCE(s.phone, '-') AS phone, 
                 s.program_id, 
                 pr.name AS program_name,
+                pr.price AS program_price,
                 COALESCE(s.status, 'Aktif') AS status,
+                COALESCE(s.registration_date, s.created_at::date) AS registration_date,
                 s.created_at
             FROM students s
             LEFT JOIN programs pr ON s.program_id = pr.id
@@ -1909,16 +2077,22 @@ def get_students():
         if PSYCOPG_V3:
             with conn.cursor(row_factory=dict_row) as cur:
                 cur.execute(query)
-                return cur.fetchall()
+                rows = cur.fetchall()
         else:
             with conn.cursor(cursor_factory=psycopg.extras.RealDictCursor) as cur:
                 cur.execute(query)
-                return [dict(r) for r in cur.fetchall()]
+                rows = [dict(r) for r in cur.fetchall()]
+        for r in rows:
+            reg_dt = _parse_date_only(r.get("registration_date")) or _parse_date_only(r.get("created_at"))
+            r["registration_date"] = reg_dt.isoformat() if reg_dt else ""
+            raw_p = r.get("program_price")
+            r["program_price"] = int(round(float(raw_p))) if raw_p is not None and float(raw_p) > 0 else None
+        return rows
     finally:
         conn.close()
 
 
-def add_student(name, level='SD', guardian_name='-', phone='-', gender='L', nis=None, status='Aktif', program_id=None):
+def add_student(name, level='SD', guardian_name='-', phone='-', gender='L', nis=None, status='Aktif', program_id=None, registration_date=None):
     """Menambahkan data siswa baru ke database Neon PostgreSQL"""
     if not name or not str(name).strip():
         raise ValueError("Nama siswa wajib diisi.")
@@ -1929,11 +2103,19 @@ def add_student(name, level='SD', guardian_name='-', phone='-', gender='L', nis=
     clean_phone = (phone or '-').strip()
     clean_gender = (gender or 'L').strip().upper()
     clean_status = (status or 'Aktif').strip()
+    today_wib = datetime.now(timezone(timedelta(hours=7))).date()
+    reg_dt = _parse_date_only(registration_date) or today_wib
+    resolved_prog_id = int(program_id) if program_id is not None and str(program_id).strip().isdigit() else None
 
     conn = create_new_connection()
     try:
         _ensure_student_tables_and_seed(conn)
         with conn.cursor() as cur:
+            if resolved_prog_id is not None:
+                cur.execute("SELECT id FROM programs WHERE id = %s;", (resolved_prog_id,))
+                if not cur.fetchone():
+                    raise ValueError("Program belajar yang dipilih tidak ditemukan.")
+
             if not nis or not str(nis).strip():
                 cur.execute("SELECT COALESCE(MAX(id), 0) FROM students;")
                 max_id = cur.fetchone()[0] or 0
@@ -1947,11 +2129,11 @@ def add_student(name, level='SD', guardian_name='-', phone='-', gender='L', nis=
 
             cur.execute(
                 """
-                INSERT INTO students (nis, name, gender, level, guardian_name, phone, program_id, status)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                INSERT INTO students (nis, name, gender, level, guardian_name, phone, program_id, status, registration_date)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
                 RETURNING id;
                 """,
-                (final_nis, clean_name, clean_gender, clean_level, clean_guardian, clean_phone, program_id, clean_status)
+                (final_nis, clean_name, clean_gender, clean_level, clean_guardian, clean_phone, resolved_prog_id, clean_status, reg_dt)
             )
             new_id = cur.fetchone()[0]
         conn.commit()
@@ -1960,7 +2142,7 @@ def add_student(name, level='SD', guardian_name='-', phone='-', gender='L', nis=
         conn.close()
 
 
-def update_student(student_id, name=None, level=None, guardian_name=None, phone=None, gender=None, status=None, program_id=None, nis=None):
+def update_student(student_id, name=None, level=None, guardian_name=None, phone=None, gender=None, status=None, program_id=None, nis=None, registration_date=None):
     """Memperbarui data siswa di database Neon PostgreSQL"""
     if not student_id:
         raise ValueError("ID siswa wajib diisi.")
@@ -1969,13 +2151,13 @@ def update_student(student_id, name=None, level=None, guardian_name=None, phone=
     try:
         _ensure_student_tables_and_seed(conn)
         with conn.cursor() as cur:
-            cur.execute("SELECT id, nis, name, gender, level, guardian_name, phone, status, program_id FROM students WHERE id = %s;", (int(student_id),))
+            cur.execute("SELECT id, nis, name, gender, level, guardian_name, phone, status, program_id, registration_date FROM students WHERE id = %s;", (int(student_id),))
             row = cur.fetchone()
             if not row:
                 raise ValueError(f"Siswa dengan ID {student_id} tidak ditemukan.")
 
-            cur_nis, cur_name, cur_gender, cur_lvl, cur_guardian, cur_phone, cur_status, cur_prog = (
-                row[1], row[2], row[3], row[4], row[5], row[6], row[7], row[8]
+            cur_nis, cur_name, cur_gender, cur_lvl, cur_guardian, cur_phone, cur_status, cur_prog, cur_reg = (
+                row[1], row[2], row[3], row[4], row[5], row[6], row[7], row[8], row[9]
             )
 
             new_name = str(name).strip() if name and str(name).strip() else cur_name
@@ -1985,15 +2167,23 @@ def update_student(student_id, name=None, level=None, guardian_name=None, phone=
             new_gender = (gender or cur_gender or 'L').strip().upper()
             new_status = (status or cur_status or 'Aktif').strip()
             new_nis = (nis or cur_nis).strip()
-            new_prog = program_id if program_id is not None else cur_prog
+            if program_id is not None and str(program_id).strip() != "":
+                new_prog = int(program_id) if str(program_id).strip().isdigit() else None
+                if new_prog is not None:
+                    cur.execute("SELECT id FROM programs WHERE id = %s;", (new_prog,))
+                    if not cur.fetchone():
+                        raise ValueError("Program belajar yang dipilih tidak ditemukan.")
+            else:
+                new_prog = cur_prog
+            new_reg = _parse_date_only(registration_date) or cur_reg
 
             cur.execute(
                 """
                 UPDATE students 
-                SET nis = %s, name = %s, gender = %s, level = %s, guardian_name = %s, phone = %s, status = %s, program_id = %s
+                SET nis = %s, name = %s, gender = %s, level = %s, guardian_name = %s, phone = %s, status = %s, program_id = %s, registration_date = %s
                 WHERE id = %s;
                 """,
-                (new_nis, new_name, new_gender, new_level, new_guardian, new_phone, new_status, new_prog, int(student_id))
+                (new_nis, new_name, new_gender, new_level, new_guardian, new_phone, new_status, new_prog, new_reg, int(student_id))
             )
             updated = cur.rowcount > 0
         conn.commit()
@@ -2462,7 +2652,7 @@ def sync_tagihan_ke_html(period="Oktober 2026"):
 
     if not bills:
         rows_html = """              <tr id="emptyRow">
-                <td colspan="5" class="text-center py-5 text-muted" style="font-size: 14.5px;">
+                <td colspan="6" class="text-center py-5 text-muted" style="font-size: 14.5px;">
                   Belum ada tagihan pada periode ini.
                 </td>
               </tr>\n"""
@@ -2479,6 +2669,7 @@ def sync_tagihan_ke_html(period="Oktober 2026"):
                 <td><strong>{html_lib.escape(b["student_name"])}</strong>{badge_status}</td>
                 <td>{html_lib.escape(b["program_name"])}</td>
                 <td>{html_lib.escape(b.get("period") or period)}</td>
+                <td>{html_lib.escape(b.get("due_date_str") or "-")}</td>
                 <td class="text-end pe-4"><strong>{format_rupiah(b["total_amount"])}</strong></td>
               </tr>"""
             rows_list.append(row)
@@ -2512,7 +2703,7 @@ def sync_siswa_ke_html():
     total_count = len(students)
 
     if not students:
-        rows_html = '              <tr><td colspan="5" class="text-center py-4 text-muted">Belum ada data siswa di database Neon.</td></tr>\n'
+        rows_html = '              <tr><td colspan="6" class="text-center py-4 text-muted">Belum ada data siswa di database Neon.</td></tr>\n'
     else:
         rows_list = []
         for s in students:
@@ -2525,6 +2716,9 @@ def sync_siswa_ke_html():
 
             safe_name = html_lib.escape(str(s['name']))
             safe_nis = html_lib.escape(str(s.get('nis') or ''))
+            safe_prog = html_lib.escape(str(s.get('program_name') or 'Belum daftar program'))
+            prog_id_val = int(s['program_id']) if s.get('program_id') else ''
+            reg_date_val = str(s.get('registration_date') or '')
             safe_guardian = html_lib.escape(str(s.get('guardian_name') or '-'))
             safe_phone = html_lib.escape(str(s.get('phone') or '-'))
             js_name = str(s['name']).replace("\\", "\\\\").replace("'", "\\'")
@@ -2532,14 +2726,20 @@ def sync_siswa_ke_html():
             js_phone = str(s.get('phone') or '').replace("\\", "\\\\").replace("'", "\\'")
 
             nis_badge = f' <small class="text-muted" style="font-size: 11px;">({safe_nis})</small>' if safe_nis else ''
+            prog_cell = (
+                f'<span class="badge-level">{safe_prog}</span>'
+                if s.get('program_name')
+                else '<span class="badge-status badge-status-belum">Belum terdaftar</span>'
+            )
 
             row = f"""              <tr>
                 <td><strong>{safe_name}</strong>{nis_badge}</td>
                 <td><span class="{badge_class}">{lvl}</span></td>
+                <td>{prog_cell}</td>
                 <td>{safe_guardian}</td>
                 <td>{safe_phone}</td>
                 <td class="text-end pe-4">
-                  <button type="button" class="btn-edit-pill" onclick="bukaModalEdit({int(s['id'])}, '{js_name}', '{lvl}', '{js_guardian}', '{js_phone}')">Edit</button>
+                  <button type="button" class="btn-edit-pill" onclick="bukaModalEdit({int(s['id'])}, '{js_name}', '{lvl}', '{js_guardian}', '{js_phone}', '{prog_id_val}', '{reg_date_val}')">Edit</button>
                   <button type="button" class="btn-delete-pill" onclick="hapusBaris(this, '{js_name}', {int(s['id'])})">Hapus</button>
                 </td>
               </tr>"""
@@ -2974,12 +3174,27 @@ class StandbyHandler(SimpleHTTPRequestHandler):
             params = parse_qs(parsed.query)
             periode = params.get('periode', [None])[0]
             try:
+                programs = get_programs()
                 if periode:
                     bills = get_bills_by_period(periode)
-                    self._send_json(200, {"success": True, "bills": bills, "periode": periode})
+                    self._send_json(200, {"success": True, "bills": bills, "periode": periode, "programs": programs})
                 else:
                     summary = get_billing_summary()
-                    self._send_json(200, {"success": True, **summary})
+                    self._send_json(200, {"success": True, **summary, "programs": programs})
+            except Exception as e:
+                self._send_json(500, {"success": False, "error": str(e)})
+            return
+
+        elif parsed.path == '/api/tagihan/tarif/simpan':
+            params = parse_qs(parsed.query)
+            prog_id = params.get('program_id', [None])[0]
+            price = params.get('price', [0])[0]
+            try:
+                amt = set_program_price(int(prog_id) if prog_id and str(prog_id).isdigit() else None, price)
+                programs = get_programs()
+                self._send_json(200, {"success": True, "price": amt, "programs": programs})
+            except ValueError as e:
+                self._send_json(400, {"success": False, "error": str(e)})
             except Exception as e:
                 self._send_json(500, {"success": False, "error": str(e)})
             return
@@ -2992,6 +3207,8 @@ class StandbyHandler(SimpleHTTPRequestHandler):
                 sync_tagihan_ke_html(periode)
                 sync_pembayaran_ke_html()
                 self._send_json(200, {"success": True, "bills": bills, "periode": periode})
+            except ValueError as e:
+                self._send_json(400, {"success": False, "error": str(e)})
             except Exception as e:
                 self._send_json(500, {"success": False, "error": str(e)})
             return
@@ -3053,7 +3270,8 @@ class StandbyHandler(SimpleHTTPRequestHandler):
         elif parsed.path == '/api/siswa/list':
             try:
                 students = get_students()
-                self._send_json(200, {"success": True, "students": students})
+                programs = get_programs()
+                self._send_json(200, {"success": True, "students": students, "programs": programs})
             except Exception as e:
                 self._send_json(500, {"success": False, "error": str(e)})
             return
@@ -3067,16 +3285,30 @@ class StandbyHandler(SimpleHTTPRequestHandler):
             gender = params.get('gender', ['L'])[0].strip() or 'L'
             status = params.get('status', ['Aktif'])[0].strip() or 'Aktif'
             nis = params.get('nis', [None])[0]
+            program_id = params.get('program_id', [None])[0]
+            registration_date = params.get('registration_date', [None])[0]
 
             if name:
                 try:
-                    new_id = add_student(name, level=level, guardian_name=guardian, phone=phone, gender=gender, nis=nis, status=status)
+                    new_id = add_student(
+                        name,
+                        level=level,
+                        guardian_name=guardian,
+                        phone=phone,
+                        gender=gender,
+                        nis=nis,
+                        status=status,
+                        program_id=program_id,
+                        registration_date=registration_date,
+                    )
                     try:
                         sync_siswa_ke_html()
                     except Exception:
                         pass
                     print(f"[{time.strftime('%H:%M:%S')}] ➕ Siswa baru '{name}' ({level}) berhasil ditambahkan ke Neon PostgreSQL (ID: {new_id}).")
                     self._send_json(200, {"success": True, "id": new_id})
+                except ValueError as e:
+                    self._send_json(400, {"success": False, "error": str(e)})
                 except Exception as e:
                     self._send_json(500, {"success": False, "error": str(e)})
                 return
@@ -3093,6 +3325,8 @@ class StandbyHandler(SimpleHTTPRequestHandler):
             status = params.get('status', [None])[0]
             gender = params.get('gender', [None])[0]
             nis = params.get('nis', [None])[0]
+            program_id = params.get('program_id', [None])[0]
+            registration_date = params.get('registration_date', [None])[0]
 
             if s_id and str(s_id).isdigit():
                 try:
@@ -3105,6 +3339,8 @@ class StandbyHandler(SimpleHTTPRequestHandler):
                         status=status,
                         gender=gender,
                         nis=nis,
+                        program_id=program_id,
+                        registration_date=registration_date,
                     )
                     try:
                         sync_siswa_ke_html()

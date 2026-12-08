@@ -65,8 +65,8 @@
               </select>
             </div>
             <div class="col-12 col-md-4">
-              <label for="inputJumlahBayar" class="form-label-custom">Jumlah dibayar (Rp)</label>
-              <input type="number" class="form-control-custom" id="inputJumlahBayar" placeholder="Masukkan nominal" min="1" required>
+              <label for="inputJumlahBayar" class="form-label-custom">Jumlah dibayar (Rp · sesuai tagihan, tanpa cicilan)</label>
+              <input type="number" class="form-control-custom" id="inputJumlahBayar" placeholder="Masukkan nominal sesuai tagihan" min="1" required>
             </div>
             <div class="col-12 col-md-3">
               <button type="submit" class="btn-primary-custom w-100">Catat pembayaran</button>
@@ -248,9 +248,10 @@
       const sel = document.getElementById('selectTagihan');
       const prevVal = sel.value;
       sel.innerHTML = bills.map(b =>
-        `<option value="${Number(b.bill_id)}" data-sisa="${Number(b.remaining_amount)}" data-paid="${Number(b.paid_amount)}" data-total="${Number(b.total_amount)}">${escapeHtml(b.student_name)} (${escapeHtml(b.period || 'Oktober 2026')}) · sisa ${formatRupiah(b.remaining_amount)}</option>`
+        `<option value="${Number(b.bill_id)}" data-sisa="${Number(b.remaining_amount)}" data-paid="${Number(b.paid_amount)}" data-total="${Number(b.total_amount)}">${escapeHtml(b.student_name)} (${escapeHtml(b.period || 'Oktober 2026')}) · tagihan ${formatRupiah(b.remaining_amount)}</option>`
       ).join('') || '<option value="">Belum ada tagihan</option>';
       if (prevVal) sel.value = prevVal;
+      isiSisaOtomatis();
 
       const selNewStu = document.getElementById('newBillStudent');
       if (selNewStu && Array.isArray(data.students)) {
@@ -318,12 +319,12 @@
       }
 
       if (!amount || Number(amount) <= 0) {
-        alert('Masukkan nominal pembayaran yang valid!');
+        alert('Masukkan nominal pembayaran yang sesuai dengan tagihan!');
         return;
       }
 
-      if (Number(amount) > sisa) {
-        alert(`Nominal pembayaran melebihi sisa tagihan (${formatRupiah(sisa)})!`);
+      if (Math.round(Number(amount)) !== Math.round(sisa)) {
+        alert(`Nominal yang diinput (${formatRupiah(amount)}) harus sesuai dengan tagihan (${formatRupiah(sisa)})! Pembayaran tidak melayani cicilan.`);
         return;
       }
 

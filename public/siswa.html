@@ -39,17 +39,17 @@
 
       <!-- CARD 1: FORM TAMBAH SISWA BARU -->
       <div class="custom-card mb-4">
-        <div class="card-heading">Tambah siswa baru</div>
+        <div class="card-heading">Tambah siswa baru (Daftarkan ke Program)</div>
         <form id="formAddStudent" onsubmit="event.preventDefault(); handleSimpanSiswa();">
           <div class="row g-3 align-items-end">
             <!-- Nama Siswa -->
-            <div class="col-12 col-md-3">
+            <div class="col-12 col-md-4">
               <label for="inputNamaSiswa" class="form-label-custom">Nama siswa</label>
               <input type="text" class="form-control-custom" id="inputNamaSiswa" placeholder="contoh: Alya Putri" required>
             </div>
 
             <!-- Jenjang -->
-            <div class="col-12 col-md-2">
+            <div class="col-12 col-md-4">
               <label for="selectJenjang" class="form-label-custom">Jenjang</label>
               <select class="form-select-custom" id="selectJenjang">
                 <option value="SD" selected>SD</option>
@@ -58,20 +58,36 @@
               </select>
             </div>
 
+            <!-- Program Belajar -->
+            <div class="col-12 col-md-4">
+              <label for="selectProgramSiswa" class="form-label-custom">Daftarkan ke program</label>
+              <select class="form-select-custom" id="selectProgramSiswa" required>
+                <option value="">Pilih program...</option>
+              </select>
+            </div>
+          </div>
+          <div class="row g-3 align-items-end mt-1">
             <!-- Nama Orang Tua / Wali -->
-            <div class="col-12 col-md-3">
+            <div class="col-12 col-md-4">
               <label for="inputNamaWali" class="form-label-custom">Nama orang tua/wali</label>
               <input type="text" class="form-control-custom" id="inputNamaWali" placeholder="contoh: Ibu Ratna" required>
             </div>
 
             <!-- No. Telepon Wali -->
-            <div class="col-12 col-md-2">
+            <div class="col-12 col-md-4">
               <label for="inputTeleponWali" class="form-label-custom">No. telepon wali</label>
               <input type="tel" class="form-control-custom" id="inputTeleponWali" placeholder="08..." required>
             </div>
 
+            <!-- Tanggal Daftar -->
+            <div class="col-12 col-md-4">
+              <label for="inputTanggalDaftar" class="form-label-custom">Tanggal daftar</label>
+              <input type="date" class="form-control-custom" id="inputTanggalDaftar" required>
+            </div>
+          </div>
+          <div class="row g-3 mt-1">
             <!-- Tombol Simpan -->
-            <div class="col-12 col-md-2">
+            <div class="col-12 col-md-4">
               <button type="submit" class="btn-primary-custom w-100" id="btnSaveStudent">
                 Simpan
               </button>
@@ -86,10 +102,11 @@
           <table class="custom-table" id="tableSiswa">
             <thead>
               <tr>
-                <th style="width: 26%;">SISWA</th>
-                <th style="width: 14%;">JENJANG</th>
-                <th style="width: 25%;">ORANG TUA/WALI</th>
-                <th style="width: 20%;">TELEPON</th>
+                <th style="width: 22%;">SISWA</th>
+                <th style="width: 10%;">JENJANG</th>
+                <th style="width: 20%;">PROGRAM</th>
+                <th style="width: 18%;">ORANG TUA/WALI</th>
+                <th style="width: 15%;">TELEPON</th>
                 <th style="width: 15%; text-align: right; padding-right: 28px;">AKSI</th>
               </tr>
             </thead>
@@ -99,6 +116,7 @@
               <tr data-id="1">
                 <td><strong>Alya Putri</strong></td>
                 <td><span class="badge-level">SD</span></td>
+                <td><span class="badge-status badge-status-belum">Belum terdaftar</span></td>
                 <td>Ibu Ratna</td>
                 <td>0812-3456-7801</td>
                 <td class="text-end pe-4">
@@ -111,6 +129,7 @@
               <tr data-id="2">
                 <td><strong>Bagas Pratama</strong></td>
                 <td><span class="badge-level badge-smp">SMP</span></td>
+                <td><span class="badge-status badge-status-belum">Belum terdaftar</span></td>
                 <td>Bapak Hendra</td>
                 <td>0813-2211-4402</td>
                 <td class="text-end pe-4">
@@ -123,6 +142,7 @@
               <tr data-id="3">
                 <td><strong>Citra Maharani</strong></td>
                 <td><span class="badge-level badge-sma">SMA</span></td>
+                <td><span class="badge-status badge-status-belum">Belum terdaftar</span></td>
                 <td>Ibu Sari</td>
                 <td>0857-9012-3305</td>
                 <td class="text-end pe-4">
@@ -135,6 +155,7 @@
               <tr data-id="4">
                 <td><strong>Dimas Aditya</strong></td>
                 <td><span class="badge-level badge-smp">SMP</span></td>
+                <td><span class="badge-status badge-status-belum">Belum terdaftar</span></td>
                 <td>Bapak Joko</td>
                 <td>0821-7788-9906</td>
                 <td class="text-end pe-4">
@@ -147,6 +168,7 @@
               <tr data-id="5">
                 <td><strong>Eka Lestari</strong></td>
                 <td><span class="badge-level">SD</span></td>
+                <td><span class="badge-status badge-status-belum">Belum terdaftar</span></td>
                 <td>Ibu Wulan</td>
                 <td>0878-1234-5507</td>
                 <td class="text-end pe-4">
@@ -187,12 +209,22 @@
               </select>
             </div>
             <div class="mb-3">
+              <label for="editSelectProgram" class="form-label-custom">Program belajar</label>
+              <select class="form-select-custom w-100" id="editSelectProgram" required>
+                <option value="">Pilih program...</option>
+              </select>
+            </div>
+            <div class="mb-3">
               <label for="editNamaWali" class="form-label-custom">Nama orang tua/wali</label>
               <input type="text" class="form-control-custom w-100" id="editNamaWali" required>
             </div>
             <div class="mb-3">
               <label for="editTeleponWali" class="form-label-custom">No. telepon wali</label>
               <input type="tel" class="form-control-custom w-100" id="editTeleponWali" placeholder="08..." required>
+            </div>
+            <div class="mb-3">
+              <label for="editTanggalDaftar" class="form-label-custom">Tanggal daftar</label>
+              <input type="date" class="form-control-custom w-100" id="editTanggalDaftar" required>
             </div>
           </div>
           <div class="modal-footer" style="border-top: 1px solid #f1f5f9; padding: 16px 24px;">
@@ -257,10 +289,20 @@
       return data;
     }
 
+    function renderProgramOptions(programs) {
+      const selAdd = document.getElementById('selectProgramSiswa');
+      const selEdit = document.getElementById('editSelectProgram');
+      const optsHtml = (programs && programs.length > 0)
+        ? programs.map(p => `<option value="${Number(p.id)}" data-name="${escapeHtml(p.name)}">${escapeHtml(p.name)} (${escapeHtml(p.level)})</option>`).join('')
+        : '<option value="">Belum ada program</option>';
+      if (selAdd) selAdd.innerHTML = optsHtml;
+      if (selEdit) selEdit.innerHTML = optsHtml;
+    }
+
     function renderStudentRows(students) {
       const tbody = document.getElementById('studentListBody');
       if (!students || students.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-muted">Belum ada data siswa terdaftar.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted">Belum ada data siswa terdaftar.</td></tr>';
         updateTotalSiswa();
         return;
       }
@@ -269,9 +311,16 @@
         const id = s.id || Math.floor(Math.random() * 100000);
         const name = s.name || '';
         const level = (s.level || 'SD').toUpperCase();
+        const progId = s.program_id || '';
+        const progName = s.program_name || '';
+        const regDate = s.registration_date || '';
         const guardian = s.guardian_name || s.wali || '-';
         const phone = s.phone || s.telepon || '-';
         const nis = s.nis ? ` <small class="text-muted" style="font-size: 11px;">(${escapeHtml(s.nis)})</small>` : '';
+        const regSub = regDate ? `<div class="text-muted" style="font-size: 11px;">Daftar: ${escapeHtml(regDate)}</div>` : '';
+        const progBadge = progName
+          ? `<span class="badge-level">${escapeHtml(progName)}</span>`
+          : `<span class="badge-status badge-status-belum">Belum terdaftar</span>`;
 
         const jsName = String(name).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
         const jsLevel = String(level).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
@@ -280,12 +329,13 @@
 
         return `
           <tr data-id="${id}">
-            <td><strong>${escapeHtml(name)}</strong>${nis}</td>
+            <td><strong>${escapeHtml(name)}</strong>${nis}${regSub}</td>
             <td><span class="${getBadgeClass(level)}">${escapeHtml(level)}</span></td>
+            <td>${progBadge}</td>
             <td>${escapeHtml(guardian)}</td>
             <td>${escapeHtml(phone)}</td>
             <td class="text-end pe-4">
-              <button type="button" class="btn-edit-pill" onclick="bukaModalEdit('${id}', '${jsName}', '${jsLevel}', '${jsGuardian}', '${jsPhone}')">Edit</button>
+              <button type="button" class="btn-edit-pill" onclick="bukaModalEdit('${id}', '${jsName}', '${jsLevel}', '${jsGuardian}', '${jsPhone}', '${progId}', '${escapeHtml(regDate)}')">Edit</button>
               <button type="button" class="btn-delete-pill" onclick="hapusBaris(this, '${jsName}', '${id}')">Hapus</button>
             </td>
           </tr>
@@ -297,12 +347,21 @@
 
     // Muat data dari Backend Neon API atau LocalStorage Cache
     async function muatSiswaDariNeon() {
+      const regInput = document.getElementById('inputTanggalDaftar');
+      if (regInput && !regInput.value) {
+        regInput.value = new Date().toISOString().slice(0, 10);
+      }
       try {
         const data = await callApi('/api/siswa/list');
-        if (data && data.success && Array.isArray(data.students)) {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(data.students));
-          renderStudentRows(data.students);
-          return;
+        if (data && data.success) {
+          if (Array.isArray(data.programs)) {
+            renderProgramOptions(data.programs);
+          }
+          if (Array.isArray(data.students)) {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(data.students));
+            renderStudentRows(data.students);
+            return;
+          }
         }
       } catch (_) {
         // Fallback jika API belum running (mode file:// atau offline)
@@ -327,11 +386,16 @@
     async function handleSimpanSiswa() {
       const nama = document.getElementById('inputNamaSiswa').value.trim();
       const jenjang = document.getElementById('selectJenjang').value.trim();
+      const selProg = document.getElementById('selectProgramSiswa');
+      const programId = selProg ? selProg.value : '';
+      const programOpt = selProg && selProg.selectedIndex >= 0 ? selProg.options[selProg.selectedIndex] : null;
+      const programName = programOpt ? (programOpt.getAttribute('data-name') || programOpt.textContent) : '';
       const wali = document.getElementById('inputNamaWali').value.trim();
       const telp = document.getElementById('inputTeleponWali').value.trim();
+      const tglDaftar = document.getElementById('inputTanggalDaftar').value || new Date().toISOString().slice(0, 10);
 
-      if (!nama || !wali || !telp) {
-        alert('Nama siswa, jenjang, nama orang tua/wali, dan no. telepon wajib diisi!');
+      if (!nama || !wali || !telp || !programId) {
+        alert('Nama siswa, jenjang, program belajar, nama orang tua/wali, dan no. telepon wajib diisi!');
         return;
       }
 
@@ -342,8 +406,10 @@
         const params = new URLSearchParams({
           name: nama,
           level: jenjang,
+          program_id: programId,
           guardian_name: wali,
-          phone: telp
+          phone: telp,
+          registration_date: tglDaftar
         });
         const data = await callApi(`/api/siswa/tambah?${params.toString()}`);
         if (data && data.success) {
@@ -354,7 +420,15 @@
         // Mode offline/standalone tetap melanjutkan simpan ke DOM & LocalStorage
       }
 
-      // Perbarui tampilan tabel & LocalStorage
+      if (savedToBackend) {
+        document.getElementById('formAddStudent').reset();
+        document.getElementById('inputTanggalDaftar').value = new Date().toISOString().slice(0, 10);
+        await muatSiswaDariNeon();
+        alert(`Data siswa "${nama}" berhasil didaftarkan ke program "${programName}" dan tersinkron ke database Neon!`);
+        return;
+      }
+
+      // Perbarui tampilan tabel & LocalStorage (offline fallback)
       const tbody = document.getElementById('studentListBody');
       const emptyRow = tbody.querySelector('td[colspan]');
       if (emptyRow) tbody.innerHTML = '';
@@ -366,12 +440,13 @@
       const newRow = document.createElement('tr');
       newRow.setAttribute('data-id', newId);
       newRow.innerHTML = `
-        <td><strong>${escapeHtml(nama)}</strong></td>
+        <td><strong>${escapeHtml(nama)}</strong><div class="text-muted" style="font-size: 11px;">Daftar: ${escapeHtml(tglDaftar)}</div></td>
         <td><span class="${getBadgeClass(jenjang)}">${escapeHtml(jenjang)}</span></td>
+        <td><span class="badge-level">${escapeHtml(programName)}</span></td>
         <td>${escapeHtml(wali)}</td>
         <td>${escapeHtml(telp)}</td>
         <td class="text-end pe-4">
-          <button type="button" class="btn-edit-pill" onclick="bukaModalEdit('${newId}', '${jsName}', '${jenjang}', '${jsWali}', '${jsTelp}')">Edit</button>
+          <button type="button" class="btn-edit-pill" onclick="bukaModalEdit('${newId}', '${jsName}', '${jenjang}', '${jsWali}', '${jsTelp}', '${programId}', '${escapeHtml(tglDaftar)}')">Edit</button>
           <button type="button" class="btn-delete-pill" onclick="hapusBaris(this, '${jsName}', '${newId}')">Hapus</button>
         </td>
       `;
@@ -382,19 +457,23 @@
 
       // Reset form
       document.getElementById('formAddStudent').reset();
+      document.getElementById('inputTanggalDaftar').value = new Date().toISOString().slice(0, 10);
       updateTotalSiswa();
       
-      const info = savedToBackend ? ' dan tersinkron ke database Neon' : '';
-      alert(`Data siswa "${nama}" berhasil disimpan${info}!`);
+      alert(`Data siswa "${nama}" berhasil disimpan!`);
     }
 
     // 3. Buka Modal Edit Siswa (CRUD: Read for Update)
-    function bukaModalEdit(id, nama, jenjang, wali, telp) {
+    function bukaModalEdit(id, nama, jenjang, wali, telp, programId = '', regDate = '') {
       document.getElementById('editStudentId').value = id || '';
       document.getElementById('editNamaSiswa').value = nama || '';
       document.getElementById('editSelectJenjang').value = (jenjang || 'SD').toUpperCase();
+      if (document.getElementById('editSelectProgram') && programId) {
+        document.getElementById('editSelectProgram').value = String(programId);
+      }
       document.getElementById('editNamaWali').value = wali || '';
       document.getElementById('editTeleponWali').value = telp || '';
+      document.getElementById('editTanggalDaftar').value = regDate || new Date().toISOString().slice(0, 10);
 
       const modal = getEditModal();
       if (modal) {
@@ -412,11 +491,16 @@
       const id = document.getElementById('editStudentId').value;
       const nama = document.getElementById('editNamaSiswa').value.trim();
       const jenjang = document.getElementById('editSelectJenjang').value.trim();
+      const selProg = document.getElementById('editSelectProgram');
+      const programId = selProg ? selProg.value : '';
+      const programOpt = selProg && selProg.selectedIndex >= 0 ? selProg.options[selProg.selectedIndex] : null;
+      const programName = programOpt ? (programOpt.getAttribute('data-name') || programOpt.textContent) : '';
       const wali = document.getElementById('editNamaWali').value.trim();
       const telp = document.getElementById('editTeleponWali').value.trim();
+      const tglDaftar = document.getElementById('editTanggalDaftar').value || '';
 
-      if (!nama || !wali || !telp) {
-        alert('Semua bidang wajib diisi!');
+      if (!nama || !wali || !telp || !programId) {
+        alert('Semua bidang termasuk program belajar wajib diisi!');
         return;
       }
 
@@ -426,8 +510,10 @@
           id: String(id),
           name: nama,
           level: jenjang,
+          program_id: programId,
           guardian_name: wali,
-          phone: telp
+          phone: telp,
+          registration_date: tglDaftar
         });
         const data = await callApi(`/api/siswa/ubah?${params.toString()}`);
         if (data && data.success) {
@@ -437,19 +523,28 @@
         // Tetap update di DOM & LocalStorage
       }
 
-      // Update baris di DOM
+      if (savedToBackend) {
+        const modal = getEditModal();
+        if (modal) modal.hide();
+        await muatSiswaDariNeon();
+        alert(`Data siswa "${nama}" berhasil diperbarui dan tersinkron ke database Neon!`);
+        return;
+      }
+
+      // Update baris di DOM (offline fallback)
       const targetRow = document.querySelector(`#studentListBody tr[data-id="${id}"]`);
       if (targetRow) {
         const jsName = nama.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
         const jsWali = wali.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
         const jsTelp = telp.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 
-        targetRow.children[0].innerHTML = `<strong>${escapeHtml(nama)}</strong>`;
+        targetRow.children[0].innerHTML = `<strong>${escapeHtml(nama)}</strong><div class="text-muted" style="font-size: 11px;">Daftar: ${escapeHtml(tglDaftar)}</div>`;
         targetRow.children[1].innerHTML = `<span class="${getBadgeClass(jenjang)}">${escapeHtml(jenjang)}</span>`;
-        targetRow.children[2].textContent = wali;
-        targetRow.children[3].textContent = telp;
-        targetRow.children[4].innerHTML = `
-          <button type="button" class="btn-edit-pill" onclick="bukaModalEdit('${id}', '${jsName}', '${jenjang}', '${jsWali}', '${jsTelp}')">Edit</button>
+        targetRow.children[2].innerHTML = `<span class="badge-level">${escapeHtml(programName)}</span>`;
+        targetRow.children[3].textContent = wali;
+        targetRow.children[4].textContent = telp;
+        targetRow.children[5].innerHTML = `
+          <button type="button" class="btn-edit-pill" onclick="bukaModalEdit('${id}', '${jsName}', '${jenjang}', '${jsWali}', '${jsTelp}', '${programId}', '${escapeHtml(tglDaftar)}')">Edit</button>
           <button type="button" class="btn-delete-pill" onclick="hapusBaris(this, '${jsName}', '${id}')">Hapus</button>
         `;
       }
@@ -495,13 +590,15 @@
       const rows = document.querySelectorAll('#studentListBody tr');
       const list = [];
       rows.forEach(r => {
-        if (r.children.length >= 4 && !r.querySelector('td[colspan]')) {
+        if (r.children.length >= 5 && !r.querySelector('td[colspan]')) {
+          const progText = r.children[2].innerText.trim();
           list.push({
             id: r.getAttribute('data-id') || Date.now(),
             name: r.children[0].innerText.trim(),
             level: r.children[1].innerText.trim(),
-            guardian_name: r.children[2].innerText.trim(),
-            phone: r.children[3].innerText.trim()
+            program_name: progText === 'Belum terdaftar' ? '' : progText,
+            guardian_name: r.children[3].innerText.trim(),
+            phone: r.children[4].innerText.trim()
           });
         }
       });

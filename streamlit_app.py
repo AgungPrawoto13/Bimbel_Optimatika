@@ -11,7 +11,7 @@ import database
 _db_file = getattr(database, "__file__", None)
 if _db_file and os.path.exists(_db_file):
     _db_mtime = os.path.getmtime(_db_file)
-    if st.session_state.get("_db_mtime") != _db_mtime or not hasattr(database, "get_tutors") or not hasattr(database, "get_students") or not hasattr(database, "get_billing_summary") or not hasattr(database, "publish_bills_for_period") or not hasattr(database, "get_dashboard_schedules") or not hasattr(database, "inject_dashboard_siswa_kpi_html") or not hasattr(database, "get_dashboard_billing_stats") or not hasattr(database, "strip_dashboard_kpi_row"):
+    if st.session_state.get("_db_mtime") != _db_mtime or not hasattr(database, "get_tutors") or not hasattr(database, "get_students") or not hasattr(database, "get_billing_summary") or not hasattr(database, "publish_bills_for_period") or not hasattr(database, "get_dashboard_schedules") or not hasattr(database, "inject_dashboard_siswa_kpi_html") or not hasattr(database, "get_dashboard_billing_stats") or not hasattr(database, "strip_dashboard_kpi_row") or not hasattr(database, "set_program_price") or not hasattr(database, "get_default_due_date"):
         importlib.reload(database)
         st.session_state["_db_mtime"] = _db_mtime
 
@@ -32,6 +32,7 @@ st.markdown("""
     @import url('https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css');
 
     :root {
+        color-scheme: light !important;
         --sidebar-bg: #131f38;
         --sidebar-hover: rgba(255, 255, 255, 0.08);
         --sidebar-text: #8ea3c7;
@@ -59,6 +60,97 @@ st.markdown("""
     section[data-testid="stMain"] {
         background-color: var(--bg-main) !important;
         color: var(--text-dark) !important;
+        color-scheme: light !important;
+    }
+
+    /* Paksa warna teks semua input & selectbox selalu hitam (#000000) di semua device/dark mode */
+    [data-testid="stAppViewContainer"] input,
+    [data-testid="stAppViewContainer"] textarea,
+    [data-testid="stAppViewContainer"] select,
+    div[data-baseweb="input"] input,
+    div[data-baseweb="base-input"] input,
+    div[data-baseweb="textarea"] textarea,
+    div[data-testid="stTextInput"] input,
+    div[data-testid="stNumberInput"] input,
+    div[data-testid="stDateInput"] input,
+    div[data-testid="stTimeInput"] input {
+        background-color: #ffffff !important;
+        color: #000000 !important;
+        -webkit-text-fill-color: #000000 !important;
+        caret-color: #000000 !important;
+        color-scheme: light !important;
+    }
+
+    [data-testid="stAppViewContainer"] input:disabled,
+    div[data-baseweb="input"] input:disabled {
+        background-color: #f8fafc !important;
+        color: #334155 !important;
+        -webkit-text-fill-color: #334155 !important;
+    }
+
+    [data-testid="stAppViewContainer"] input::placeholder,
+    [data-testid="stAppViewContainer"] textarea::placeholder,
+    div[data-baseweb="input"] input::placeholder {
+        color: #94a3b8 !important;
+        -webkit-text-fill-color: #94a3b8 !important;
+        opacity: 1 !important;
+    }
+
+    div[data-testid="stTextInputRootElement"],
+    div[data-testid="stNumberInputContainer"],
+    div[data-baseweb="input"],
+    div[data-baseweb="base-input"] {
+        background-color: #ffffff !important;
+        color: #000000 !important;
+    }
+
+    div[data-testid="stTextInput"]:not(div[data-testid="stForm"] *):not(div[data-testid="stVerticalBlockBorderWrapper"]:has(.form-card-marker) *) div[data-testid="stTextInputRootElement"],
+    div[data-testid="stNumberInput"]:not(div[data-testid="stForm"] *):not(div[data-testid="stVerticalBlockBorderWrapper"]:has(.form-card-marker) *) div[data-testid="stNumberInputContainer"],
+    div[data-testid="stDateInput"] div[data-baseweb="input"] {
+        background-color: #ffffff !important;
+        border: 1.5px solid #e2e8f0 !important;
+        border-radius: 10px !important;
+        min-height: 44px !important;
+        color: #000000 !important;
+    }
+
+    div[data-baseweb="select"] > div {
+        background-color: #ffffff !important;
+        color: #000000 !important;
+        border: 1.5px solid #e2e8f0 !important;
+        border-radius: 10px !important;
+        min-height: 44px !important;
+    }
+
+    div[data-baseweb="select"] span,
+    div[data-baseweb="select"] div,
+    div[data-baseweb="select"] input {
+        color: #000000 !important;
+        -webkit-text-fill-color: #000000 !important;
+    }
+
+    div[data-baseweb="select"] svg {
+        fill: #334155 !important;
+        color: #334155 !important;
+    }
+
+    div[data-baseweb="popover"],
+    ul[data-testid="stSelectboxVirtualDropdown"],
+    ul[role="listbox"] {
+        background-color: #ffffff !important;
+        color: #000000 !important;
+    }
+
+    ul[role="listbox"] li,
+    ul[data-testid="stSelectboxVirtualDropdown"] li {
+        color: #000000 !important;
+        background-color: #ffffff !important;
+    }
+
+    ul[role="listbox"] li:hover,
+    ul[data-testid="stSelectboxVirtualDropdown"] li:hover {
+        background-color: #eff6ff !important;
+        color: #000000 !important;
     }
 
     /* Sembunyikan chrome bawaan Streamlit agar bersih seperti halaman web asli */
@@ -349,6 +441,9 @@ st.markdown("""
         font-weight: 600 !important;
         color: #475569 !important;
         margin: 0 !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
     }
 
     /* Sembunyikan hint "Press Enter to submit form" */
@@ -408,11 +503,12 @@ st.markdown("""
     div[data-testid="stForm"] div[data-baseweb="input"] input,
     div[data-testid="stVerticalBlockBorderWrapper"]:has(.form-card-marker) div[data-baseweb="input"] input {
         background-color: #ffffff !important;
-        color: #1e293b !important;
+        color: #000000 !important;
         font-size: 14.5px !important;
         padding: 8px 14px !important;
         height: 41px !important;
-        -webkit-text-fill-color: #1e293b !important;
+        -webkit-text-fill-color: #000000 !important;
+        caret-color: #000000 !important;
     }
 
     div[data-testid="stForm"] div[data-baseweb="input"] input::placeholder,
@@ -1416,7 +1512,9 @@ if not st.session_state.get("logged_in") or not st.session_state.get("user_info"
                 border-radius: 10px !important;
                 border: 1px solid #cbd5e1 !important;
                 font-size: 14.5px !important;
-                color: #121826 !important;
+                color: #000000 !important;
+                -webkit-text-fill-color: #000000 !important;
+                caret-color: #000000 !important;
                 padding: 0 16px !important;
                 background: #ffffff !important;
             }
@@ -2083,7 +2181,7 @@ elif menu == "Ruang Belajar":
             with f3:
                 sel_day = st.selectbox(
                     "Hari",
-                    ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"],
+                    list(database.ALLOWED_SCHEDULE_DAYS),
                 )
             with f4:
                 jam_mulai = st.text_input("Jam mulai", value="15:00", placeholder="15:00")
@@ -2360,7 +2458,7 @@ elif menu == "Jadwal":
                     format_func=lambda r: r["name"],
                 ) if room_opts else None
             with c4:
-                days_list = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"]
+                days_list = list(database.ALLOWED_SCHEDULE_DAYS)
                 cur_day = str(editing_sched.get("day") or "Senin")
                 d_idx = days_list.index(cur_day) if cur_day in days_list else 0
                 edit_sel_hari = st.selectbox("Hari", days_list, index=d_idx, key="edit_sched_day")
@@ -2457,7 +2555,7 @@ elif menu == "Jadwal":
             with c4:
                 sel_hari = st.selectbox(
                     "Hari",
-                    ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"],
+                    list(database.ALLOWED_SCHEDULE_DAYS),
                     key="add_sched_day",
                 )
             with c5:
@@ -2580,19 +2678,83 @@ elif menu == "Tagihan":
         <div class="top-header">
             <div>
                 <h1 class="page-title">Terbitkan Tagihan</h1>
-                <p class="page-subtitle">Nominal diambil dari tarif program yang diikuti tiap siswa.</p>
+                <p class="page-subtitle">Tetapkan harga tarif tiap program lalu terbitkan tagihan (jatuh tempo setiap tanggal 5; pendaftar setelah tanggal 5 jatuh tempo ke bulan berikutnya).</p>
             </div>
         </div>
     """, unsafe_allow_html=True)
 
-    # CARD 1: FORM PERIODE & TOMBOL TERBITKAN (Ganti periode langsung update tabel)
+    programs_tarif = []
+    try:
+        programs_tarif = database.get_programs()
+    except Exception as e:
+        st.error(f"Gagal memuat daftar program dari Neon: {e}")
+
+    # CARD 1A: PENGATURAN TARIF / HARGA PROGRAM
+    with st.container(border=True):
+        st.markdown('<div class="form-card-marker"></div>', unsafe_allow_html=True)
+        st.markdown('<div class="card-heading">Tetapkan Tarif / Harga Program</div>', unsafe_allow_html=True)
+        if not programs_tarif:
+            st.warning("Belum ada program belajar. Tambahkan program di menu Program terlebih dahulu.")
+        else:
+            t_col1, t_col2, t_col3 = st.columns([4.5, 3.5, 2.5])
+            with t_col1:
+                sel_tarif_prog = st.selectbox(
+                    "Pilih Program",
+                    programs_tarif,
+                    key="tarif_prog_select",
+                    format_func=lambda p: (
+                        f"{p['name']} ({p['level']}) — {database.format_rupiah(p['price'])}"
+                        if p.get("price") and int(p["price"]) > 0
+                        else f"{p['name']} ({p['level']}) — Belum ada tarif"
+                    ),
+                )
+            with t_col2:
+                cur_tarif_val = int(sel_tarif_prog.get("price") or 0) if sel_tarif_prog else 0
+                if st.session_state.get("_last_tarif_prog_id") != (sel_tarif_prog["id"] if sel_tarif_prog else None):
+                    st.session_state["_last_tarif_prog_id"] = sel_tarif_prog["id"] if sel_tarif_prog else None
+                    st.session_state["tarif_price_input"] = cur_tarif_val
+                input_tarif_rp = st.number_input(
+                    "Harga Tarif / Bulan (Rp)",
+                    min_value=0,
+                    step=10000,
+                    key="tarif_price_input",
+                )
+            with t_col3:
+                btn_simpan_tarif = st.button("Simpan Tarif", key="btn_save_tarif", type="primary", use_container_width=True)
+
+            if btn_simpan_tarif and sel_tarif_prog:
+                try:
+                    database.set_program_price(sel_tarif_prog["id"], int(input_tarif_rp))
+                    st.toast(f"✓ Tarif '{sel_tarif_prog['name']}' disimpan: {database.format_rupiah(input_tarif_rp)}!", icon="🎉")
+                    st.rerun()
+                except ValueError as ve:
+                    st.error(f"❌ {ve}")
+                except Exception as e:
+                    st.error(f"Gagal menyimpan tarif: {e}")
+
+            # Ringkasan status tarif semua program
+            tarif_pills = []
+            for p in programs_tarif:
+                if p.get("price") and int(p["price"]) > 0:
+                    tarif_pills.append(
+                        f'<span class="badge-status badge-status-lunas" style="margin: 2px 4px 2px 0;">'
+                        f'{html.escape(p["name"])}: {database.format_rupiah(p["price"])}</span>'
+                    )
+                else:
+                    tarif_pills.append(
+                        f'<span class="badge-status badge-status-menunggak" style="margin: 2px 4px 2px 0;">'
+                        f'{html.escape(p["name"])}: Belum ditetapkan</span>'
+                    )
+            st.markdown(f'<div style="margin-top: 8px; display: flex; flex-wrap: wrap; gap: 4px;">{"".join(tarif_pills)}</div>', unsafe_allow_html=True)
+
+    # CARD 1B: FORM PERIODE & TOMBOL TERBITKAN (Ganti periode langsung update tabel)
     with st.container(border=True):
         st.markdown('<div class="card-box-marker"></div>', unsafe_allow_html=True)
         c_p1, c_p2, _ = st.columns([5, 3, 4])
         with c_p1:
             sel_periode = st.selectbox(
                 "Periode tagihan",
-                ["Oktober 2026", "November 2026", "Desember 2026"],
+                ["Oktober 2026", "November 2026", "Desember 2026", "Januari 2027"],
                 key="tagihan_periode_select",
             )
         with c_p2:
@@ -2608,6 +2770,8 @@ elif menu == "Tagihan":
                     pass
                 st.toast(f"✓ Tagihan periode {sel_periode} berhasil diterbitkan untuk {len(published)} siswa!", icon="🎉")
                 st.rerun()
+            except ValueError as ve:
+                st.error(f"❌ {ve}")
             except Exception as e:
                 st.error(f"Gagal menerbitkan tagihan: {e}")
 
@@ -2615,7 +2779,7 @@ elif menu == "Tagihan":
     with st.container(border=True):
         st.markdown('<div class="table-card-marker"></div>', unsafe_allow_html=True)
 
-        th1, th2, th3, th4, th5 = st.columns([2.5, 2.5, 2.0, 1.5, 1.5])
+        th1, th2, th3, th4, th5, th6 = st.columns([2.1, 2.3, 1.9, 1.3, 1.2, 1.2])
         with th1:
             st.markdown('<div class="table-th table-header-marker">NO. TAGIHAN</div>', unsafe_allow_html=True)
         with th2:
@@ -2625,6 +2789,8 @@ elif menu == "Tagihan":
         with th4:
             st.markdown('<div class="table-th">PERIODE</div>', unsafe_allow_html=True)
         with th5:
+            st.markdown('<div class="table-th">JATUH TEMPO</div>', unsafe_allow_html=True)
+        with th6:
             st.markdown('<div class="table-th" style="text-align:right;">NOMINAL</div>', unsafe_allow_html=True)
 
         try:
@@ -2637,7 +2803,7 @@ elif menu == "Tagihan":
                 )
             else:
                 for b in period_bills:
-                    r1, r2, r3, r4, r5 = st.columns([2.5, 2.5, 2.0, 1.5, 1.5])
+                    r1, r2, r3, r4, r5, r6 = st.columns([2.1, 2.3, 1.9, 1.3, 1.2, 1.2])
                     with r1:
                         st.markdown(
                             f'<code style="font-size:13px; color:#d63384;">{html.escape(b["invoice_no"])}</code>',
@@ -2664,6 +2830,11 @@ elif menu == "Tagihan":
                             unsafe_allow_html=True,
                         )
                     with r5:
+                        st.markdown(
+                            f'<div class="table-text-cell">{html.escape(str(b.get("due_date_str") or "-"))}</div>',
+                            unsafe_allow_html=True,
+                        )
+                    with r6:
                         amt = b.get("total_amount") or b.get("amount") or 0
                         st.markdown(
                             f'<div class="program-name-cell" style="text-align:right;">{database.format_rupiah(amt)}</div>',
@@ -2722,8 +2893,9 @@ elif menu == "Pembayaran":
             </div>
         """, unsafe_allow_html=True)
 
-    # CARD 1: FORM CATAT PEMBAYARAN
-    with st.form("form_add_payment", clear_on_submit=True):
+    # CARD 1: FORM CATAT PEMBAYARAN (PEMBAYARAN PENUH TANPA CICILAN)
+    with st.container(border=True):
+        st.markdown('<div class="form-card-marker"></div>', unsafe_allow_html=True)
         st.markdown('<div class="card-heading">Catat pembayaran</div>', unsafe_allow_html=True)
         p1, p2, p3 = st.columns([5, 4, 3])
         with p1:
@@ -2731,15 +2903,27 @@ elif menu == "Pembayaran":
                 sel_bill = st.selectbox(
                     "Tagihan",
                     bills,
-                    format_func=lambda b: f"{b['student_name']} ({b.get('period') or 'Oktober 2026'}) · sisa {database.format_rupiah(b['remaining_amount'])}",
+                    key="pay_select_bill",
+                    format_func=lambda b: f"{b['student_name']} ({b.get('period') or 'Oktober 2026'}) · tagihan {database.format_rupiah(b['remaining_amount'])}",
                 )
             else:
                 sel_bill = None
-                st.text_input("Tagihan", value="Belum ada tagihan", disabled=True)
+                st.text_input("Tagihan", value="Belum ada tagihan", disabled=True, key="pay_no_bill")
         with p2:
-            pay_amount = st.number_input("Jumlah dibayar (Rp)", min_value=0, value=0, step=10000)
+            if sel_bill and st.session_state.get("_last_pay_bill_id") != sel_bill["bill_id"]:
+                st.session_state["_last_pay_bill_id"] = sel_bill["bill_id"]
+                st.session_state["pay_amount_input"] = int(sel_bill["remaining_amount"])
+            elif not sel_bill:
+                st.session_state["pay_amount_input"] = 0
+            pay_amount = st.number_input("Jumlah dibayar (Rp)", min_value=0, step=10000, key="pay_amount_input")
         with p3:
-            btn_catat = st.form_submit_button("Catat pembayaran", type="primary", use_container_width=True)
+            btn_catat = st.button("Catat pembayaran", key="btn_catat_pembayaran", type="primary", use_container_width=True)
+
+        if sel_bill and sel_bill["remaining_amount"] > 0:
+            st.caption(
+                f"Nominal wajib dibayar sesuai tagihan: **{database.format_rupiah(sel_bill['remaining_amount'])}** "
+                "(pembayaran penuh, tidak menerima cicilan)."
+            )
 
         if btn_catat:
             if not sel_bill:
@@ -2748,14 +2932,16 @@ elif menu == "Pembayaran":
                 st.warning("⚠️ Tagihan Sudah di Bayar !!")
                 st.toast("Tagihan Sudah di Bayar !!", icon="⚠️")
             elif int(pay_amount) <= 0:
-                st.warning("Masukkan nominal pembayaran lebih dari Rp 0.")
-            elif int(pay_amount) > int(sel_bill["remaining_amount"]):
-                st.warning(
-                    f"Nominal pembayaran melebihi sisa tagihan ({database.format_rupiah(sel_bill['remaining_amount'])})!"
+                st.error("❌ Masukkan nominal pembayaran sesuai dengan tagihan.")
+            elif int(pay_amount) != int(sel_bill["remaining_amount"]):
+                st.error(
+                    f"❌ Nominal yang diinput ({database.format_rupiah(pay_amount)}) harus sesuai dengan tagihan "
+                    f"({database.format_rupiah(sel_bill['remaining_amount'])})! Pembayaran tidak melayani cicilan."
                 )
             else:
                 try:
                     database.add_payment(sel_bill["bill_id"], int(pay_amount))
+                    st.session_state["_last_pay_bill_id"] = None
                     try:
                         database.sync_pembayaran_ke_html()
                         database.sync_tagihan_ke_html()
@@ -2764,7 +2950,7 @@ elif menu == "Pembayaran":
                     st.toast(f"✓ Pembayaran untuk {sel_bill['student_name']} berhasil dicatat ke Neon!", icon="🎉")
                     st.rerun()
                 except ValueError as ve:
-                    st.warning(f"⚠️ {ve}")
+                    st.error(f"❌ {ve}")
                 except Exception as e:
                     st.error(f"Gagal mencatat pembayaran: {e}")
 
@@ -2783,11 +2969,13 @@ elif menu == "Pembayaran":
                     sel_new_student = None
                     st.text_input("Nama siswa", value="Belum ada data siswa", disabled=True)
             with b2:
-                new_program = st.text_input("Program", placeholder="contoh: Matematika SD")
+                default_prog = str((sel_new_student or {}).get("program_name") or "")
+                new_program = st.text_input("Program", value=default_prog, placeholder="contoh: Matematika SD")
             with b3:
-                new_amount = st.number_input("Nominal (Rp)", min_value=1000, value=250000, step=10000)
+                default_amt = int((sel_new_student or {}).get("program_price") or 250000)
+                new_amount = st.number_input("Nominal (Rp)", min_value=1000, value=default_amt, step=10000)
             with b4:
-                new_due = st.date_input("Jatuh tempo")
+                new_due = st.date_input("Jatuh tempo", value=database.get_default_due_date())
             if st.form_submit_button("Simpan Tagihan", type="primary"):
                 if not sel_new_student:
                     st.warning("Data siswa belum tersedia. Tambahkan siswa terlebih dahulu di halaman Siswa dan Wali.")
@@ -2878,9 +3066,11 @@ elif menu == "Pembayaran":
 # =============================================================================
 elif menu == "Siswa dan Wali":
     students = []
+    program_opts = []
     student_load_error = None
     try:
         students = database.get_students()
+        program_opts = database.get_programs()
     except Exception as e:
         student_load_error = e
 
@@ -2901,7 +3091,7 @@ elif menu == "Siswa dan Wali":
         st.markdown('<div style="height: 12px;"></div>', unsafe_allow_html=True)
         search_query = st.text_input(
             "Cari siswa",
-            placeholder="Cari nama siswa atau wali...",
+            placeholder="Cari nama siswa, program, atau wali...",
             label_visibility="collapsed",
             key="search_siswa_input"
         )
@@ -2917,7 +3107,7 @@ elif menu == "Siswa dan Wali":
                 f'<div class="card-heading">Edit data siswa: <span style="color: var(--primary-blue);">{html.escape(str(editing_student["name"]))}</span></div>',
                 unsafe_allow_html=True
             )
-            col1, col2, col3, col4 = st.columns([3, 2, 3, 2])
+            col1, col2, col3 = st.columns(3)
             with col1:
                 edit_nama = st.text_input("Nama siswa", value=str(editing_student.get("name") or ""))
             with col2:
@@ -2925,9 +3115,28 @@ elif menu == "Siswa dan Wali":
                 lvl_idx = ["SD", "SMP", "SMA"].index(cur_lvl) if cur_lvl in ["SD", "SMP", "SMA"] else 0
                 edit_jenjang = st.selectbox("Jenjang", ["SD", "SMP", "SMA"], index=lvl_idx)
             with col3:
-                edit_wali = st.text_input("Nama orang tua/wali", value=str(editing_student.get("guardian_name") or ""))
+                if program_opts:
+                    prog_ids = [p["id"] for p in program_opts]
+                    cur_prog_id = editing_student.get("program_id")
+                    p_idx = prog_ids.index(cur_prog_id) if cur_prog_id in prog_ids else 0
+                    edit_program = st.selectbox(
+                        "Daftarkan ke program",
+                        program_opts,
+                        index=p_idx,
+                        format_func=lambda p: f"{p['name']} ({p['level']})",
+                    )
+                else:
+                    edit_program = None
+                    st.text_input("Daftarkan ke program", value="Belum ada program", disabled=True)
+
+            col4, col5, col6 = st.columns(3)
             with col4:
+                edit_wali = st.text_input("Nama orang tua/wali", value=str(editing_student.get("guardian_name") or ""))
+            with col5:
                 edit_telp = st.text_input("No. telepon wali", value=str(editing_student.get("phone") or ""))
+            with col6:
+                cur_reg_dt = database._parse_date_only(editing_student.get("registration_date")) or datetime.now(timezone(timedelta(hours=7))).date()
+                edit_reg_date = st.date_input("Tanggal daftar", value=cur_reg_dt)
 
             btn_col1, btn_col2, _ = st.columns([2, 1.5, 4.5])
             with btn_col1:
@@ -2938,6 +3147,8 @@ elif menu == "Siswa dan Wali":
             if btn_simpan_edit:
                 if not edit_nama.strip() or not edit_wali.strip() or not edit_telp.strip():
                     st.warning("Nama siswa, jenjang, wali, dan no. telepon wajib diisi.")
+                elif not edit_program:
+                    st.warning("Program belajar wajib dipilih.")
                 else:
                     try:
                         database.update_student(
@@ -2945,7 +3156,9 @@ elif menu == "Siswa dan Wali":
                             name=edit_nama.strip(),
                             level=edit_jenjang,
                             guardian_name=edit_wali.strip(),
-                            phone=edit_telp.strip()
+                            phone=edit_telp.strip(),
+                            program_id=edit_program["id"],
+                            registration_date=edit_reg_date,
                         )
                         try:
                             database.sync_siswa_ke_html()
@@ -2963,35 +3176,58 @@ elif menu == "Siswa dan Wali":
     else:
         # MODE TAMBAH SISWA BARU
         with st.form("form_add_student", clear_on_submit=True):
-            st.markdown('<div class="card-heading">Tambah siswa baru</div>', unsafe_allow_html=True)
-            col1, col2, col3, col4, col5 = st.columns([3.2, 1.8, 3.0, 2.2, 1.8])
+            st.markdown('<div class="card-heading">Tambah siswa baru (Daftarkan ke Program)</div>', unsafe_allow_html=True)
+            col1, col2, col3 = st.columns(3)
             with col1:
                 nama_siswa_baru = st.text_input("Nama siswa", placeholder="contoh: Alya Putri")
             with col2:
                 jenjang_siswa_baru = st.selectbox("Jenjang", ["SD", "SMP", "SMA"])
             with col3:
-                wali_siswa_baru = st.text_input("Nama orang tua/wali", placeholder="contoh: Ibu Ratna")
+                if program_opts:
+                    program_siswa_baru = st.selectbox(
+                        "Daftarkan ke program",
+                        program_opts,
+                        format_func=lambda p: f"{p['name']} ({p['level']})",
+                    )
+                else:
+                    program_siswa_baru = None
+                    st.text_input("Daftarkan ke program", value="Belum ada program", disabled=True)
+
+            col4, col5, col6 = st.columns(3)
             with col4:
-                telp_siswa_baru = st.text_input("No. telepon wali", placeholder="08...")
+                wali_siswa_baru = st.text_input("Nama orang tua/wali", placeholder="contoh: Ibu Ratna")
             with col5:
+                telp_siswa_baru = st.text_input("No. telepon wali", placeholder="08...")
+            with col6:
+                reg_date_baru = st.date_input("Tanggal daftar", value=datetime.now(timezone(timedelta(hours=7))).date())
+
+            btn_col, _, _ = st.columns(3)
+            with btn_col:
                 btn_simpan_siswa = st.form_submit_button("Simpan", type="primary", use_container_width=True)
 
             if btn_simpan_siswa:
                 if not nama_siswa_baru.strip() or not wali_siswa_baru.strip() or not telp_siswa_baru.strip():
                     st.warning("Nama siswa, jenjang, nama orang tua/wali, dan no. telepon wajib diisi.")
+                elif not program_siswa_baru:
+                    st.warning("Pilih program belajar terlebih dahulu (atau tambahkan program di menu Program).")
                 else:
                     try:
                         database.add_student(
                             nama_siswa_baru.strip(),
                             level=jenjang_siswa_baru,
                             guardian_name=wali_siswa_baru.strip(),
-                            phone=telp_siswa_baru.strip()
+                            phone=telp_siswa_baru.strip(),
+                            program_id=program_siswa_baru["id"],
+                            registration_date=reg_date_baru,
                         )
                         try:
                             database.sync_siswa_ke_html()
                         except Exception:
                             pass
-                        st.toast(f"✓ Siswa '{nama_siswa_baru.strip()}' berhasil ditambahkan ke Neon!", icon="🎉")
+                        st.toast(
+                            f"✓ Siswa '{nama_siswa_baru.strip()}' didaftarkan ke program {program_siswa_baru['name']}!",
+                            icon="🎉",
+                        )
                         st.rerun()
                     except Exception as e:
                         st.error(f"Gagal menambahkan siswa: {e}")
@@ -3007,6 +3243,7 @@ elif menu == "Siswa dan Wali":
             or q in str(s.get("phone", "")).lower()
             or q in str(s.get("nis", "")).lower()
             or q in str(s.get("level", "")).lower()
+            or q in str(s.get("program_name", "")).lower()
         ]
 
     # CARD 2: TABEL DATA SISWA
@@ -3014,16 +3251,18 @@ elif menu == "Siswa dan Wali":
         st.markdown('<div class="table-card-marker"></div>', unsafe_allow_html=True)
 
         # Header Tabel
-        th1, th2, th3, th4, th5 = st.columns([3.0, 1.5, 2.6, 2.1, 1.8])
+        th1, th2, th3, th4, th5, th6 = st.columns([2.6, 1.1, 2.3, 2.2, 1.8, 1.7])
         with th1:
             st.markdown('<div class="table-th table-header-marker">SISWA</div>', unsafe_allow_html=True)
         with th2:
             st.markdown('<div class="table-th">JENJANG</div>', unsafe_allow_html=True)
         with th3:
-            st.markdown('<div class="table-th">ORANG TUA/WALI</div>', unsafe_allow_html=True)
+            st.markdown('<div class="table-th">PROGRAM</div>', unsafe_allow_html=True)
         with th4:
-            st.markdown('<div class="table-th">TELEPON</div>', unsafe_allow_html=True)
+            st.markdown('<div class="table-th">ORANG TUA/WALI</div>', unsafe_allow_html=True)
         with th5:
+            st.markdown('<div class="table-th">TELEPON</div>', unsafe_allow_html=True)
+        with th6:
             st.markdown('<div class="table-th table-th-center" style="text-align: center; width: 100%; display: block;">AKSI</div>', unsafe_allow_html=True)
 
         if student_load_error is not None:
@@ -3036,12 +3275,14 @@ elif menu == "Siswa dan Wali":
             )
         else:
             for s in display_students:
-                r1, r2, r3, r4, r5 = st.columns([3.0, 1.5, 2.6, 2.1, 1.8])
+                r1, r2, r3, r4, r5, r6 = st.columns([2.6, 1.1, 2.3, 2.2, 1.8, 1.7])
                 with r1:
                     safe_name = html.escape(str(s["name"]))
                     safe_nis = html.escape(str(s.get("nis") or ""))
+                    reg_str = str(s.get("registration_date") or "")
                     nis_html = f' <span style="font-size: 11px; color: #94a3b8; font-weight: normal;">({safe_nis})</span>' if safe_nis else ""
-                    st.markdown(f'<div class="program-name-cell">{safe_name}{nis_html}</div>', unsafe_allow_html=True)
+                    reg_html = f'<div style="font-size: 11px; color: #64748b; font-weight: 400;">Daftar: {html.escape(reg_str)}</div>' if reg_str else ""
+                    st.markdown(f'<div class="program-name-cell">{safe_name}{nis_html}{reg_html}</div>', unsafe_allow_html=True)
                 with r2:
                     lvl = str(s.get("level") or "SD").upper()
                     badge_class = "badge-level"
@@ -3051,16 +3292,22 @@ elif menu == "Siswa dan Wali":
                         badge_class += " badge-sma"
                     st.markdown(f'<span class="{badge_class}">{html.escape(lvl)}</span>', unsafe_allow_html=True)
                 with r3:
+                    prog_nm = s.get("program_name")
+                    if prog_nm:
+                        st.markdown(f'<span class="badge-level">{html.escape(str(prog_nm))}</span>', unsafe_allow_html=True)
+                    else:
+                        st.markdown('<span class="badge-status badge-status-belum">Belum terdaftar</span>', unsafe_allow_html=True)
+                with r4:
                     st.markdown(
                         f'<div class="table-text-cell">{html.escape(str(s.get("guardian_name") or "-"))}</div>',
                         unsafe_allow_html=True,
                     )
-                with r4:
+                with r5:
                     st.markdown(
                         f'<div class="table-text-cell">{html.escape(str(s.get("phone") or "-"))}</div>',
                         unsafe_allow_html=True,
                     )
-                with r5:
+                with r6:
                     btn_c1, btn_c2 = st.columns(2)
                     with btn_c1:
                         if st.button("Edit", key=f"btn_edit_student_{s['id']}"):
@@ -3117,6 +3364,11 @@ elif menu == "Kelompok Belajar":
     if kelompok_load_err is not None:
         st.error(f"Gagal memuat data kelompok belajar dari Neon PostgreSQL: {kelompok_load_err}")
 
+    student_group_map = {}
+    for grp in db_groups:
+        for mem in (grp.get("members") or []):
+            student_group_map[mem["student_id"]] = grp["name"]
+
     # CARD 1: FORM KONSULTASI SISWA & PENCOCOKAN JADWAL PENGGANTI (ANTI-BENTROK)
     with st.container(border=True):
         st.markdown('<div class="card-box-marker"></div>', unsafe_allow_html=True)
@@ -3157,9 +3409,9 @@ elif menu == "Kelompok Belajar":
                     sel_prog_inhal = None
                     st.text_input("Materi yang terlewat", value="Belum ada data program", disabled=True)
             with c3:
-                sel_hari_asal = st.selectbox("Hari absen", ["Senin (Sakit)", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"], index=0)
+                sel_hari_asal = st.selectbox("Hari absen", ["Senin (Sakit)", "Selasa", "Rabu", "Kamis", "Jumat"], index=0)
             with c4:
-                sel_hari_tujuan = st.selectbox("Cari jadwal di hari", ["Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu", "Senin"], index=0)
+                sel_hari_tujuan = st.selectbox("Cari jadwal di hari", ["Selasa", "Rabu", "Kamis", "Jumat", "Senin"], index=0)
 
             btn_cek_ruang = st.form_submit_button("Cocokkan Ruang & Cek Bentrok", type="primary", use_container_width=True)
 
@@ -3212,11 +3464,37 @@ elif menu == "Kelompok Belajar":
                         if day_scheds else g.get("schedule_summary") or "Belum dijadwalkan"
                     )
                     already_in = any(m["student_id"] == inhal_search["student_id"] for m in mems)
+                    enrolled_elsewhere = student_group_map.get(inhal_search["student_id"])
+                    in_other_group = bool(enrolled_elsewhere and enrolled_elsewhere != g["name"])
 
                     with st.container(border=True):
                         col_info, col_act = st.columns([4, 1.8])
                         with col_info:
-                            if sisa_kursi > 0 and not already_in:
+                            if already_in:
+                                st.markdown(f"""
+                                    <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
+                                        <strong style="font-size: 15px; color: #1e293b;">{html.escape(g['name'])}</strong>
+                                        <span style="background-color: #e0f2fe; color: #0369a1; font-size: 11.5px; font-weight: 700; padding: 2px 9px; border-radius: 9999px;">
+                                            Sudah Terdaftar ({len(mems)}/{cap})
+                                        </span>
+                                    </div>
+                                    <div style="font-size: 13.5px; color: #64748b;">
+                                        Siswa sudah menjadi anggota pada kelompok ini.
+                                    </div>
+                                """, unsafe_allow_html=True)
+                            elif in_other_group:
+                                st.markdown(f"""
+                                    <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
+                                        <strong style="font-size: 15px; color: #1e293b;">{html.escape(g['name'])}</strong>
+                                        <span style="background-color: #fef3c7; color: #92400e; font-size: 11.5px; font-weight: 700; padding: 2px 9px; border-radius: 9999px;">
+                                            Terdaftar di {html.escape(enrolled_elsewhere)}
+                                        </span>
+                                    </div>
+                                    <div style="font-size: 13.5px; color: #b45309;">
+                                        Siswa sudah terdaftar di kelompok <strong>{html.escape(enrolled_elsewhere)}</strong> sehingga tidak dapat didaftarkan ke kelompok lain.
+                                    </div>
+                                """, unsafe_allow_html=True)
+                            elif sisa_kursi > 0:
                                 st.markdown(f"""
                                     <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
                                         <strong style="font-size: 15px; color: #1e293b;">{html.escape(g['name'])} ({html.escape(inhal_search['hari_tujuan'])})</strong>
@@ -3229,18 +3507,6 @@ elif menu == "Kelompok Belajar":
                                     </div>
                                     <div style="font-size: 13px; color: #15803d;">
                                         Sisa kuota: <strong>{sisa_kursi} kursi</strong> (muat untuk siswa inhal).
-                                    </div>
-                                """, unsafe_allow_html=True)
-                            elif already_in:
-                                st.markdown(f"""
-                                    <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
-                                        <strong style="font-size: 15px; color: #1e293b;">{html.escape(g['name'])}</strong>
-                                        <span style="background-color: #e0f2fe; color: #0369a1; font-size: 11.5px; font-weight: 700; padding: 2px 9px; border-radius: 9999px;">
-                                            Sudah Terdaftar ({len(mems)}/{cap})
-                                        </span>
-                                    </div>
-                                    <div style="font-size: 13.5px; color: #64748b;">
-                                        Siswa sudah menjadi anggota pada kelompok ini.
                                     </div>
                                 """, unsafe_allow_html=True)
                             else:
@@ -3257,7 +3523,7 @@ elif menu == "Kelompok Belajar":
                                 """, unsafe_allow_html=True)
 
                         with col_act:
-                            if sisa_kursi > 0 and not already_in:
+                            if sisa_kursi > 0 and not already_in and not in_other_group:
                                 if st.button("Daftarkan ke Kelas Ini", key=f"btn_daftar_inhal_{g['id']}", type="primary", use_container_width=True):
                                     try:
                                         member_row_id = database.add_study_group_member(
@@ -3386,7 +3652,11 @@ elif menu == "Kelompok Belajar":
                     "Pilih siswa",
                     db_students,
                     key="sel_reg_siswa",
-                    format_func=lambda s: f"{s['name']} ({s.get('level') or '-'})",
+                    format_func=lambda s: (
+                        f"{s['name']} ({s.get('level') or '-'}) · [Sudah di {student_group_map[s['id']]}]"
+                        if s["id"] in student_group_map
+                        else f"{s['name']} ({s.get('level') or '-'})"
+                    ),
                 )
             else:
                 sel_reg_siswa = None
@@ -3397,6 +3667,12 @@ elif menu == "Kelompok Belajar":
         if btn_tambah_reg:
             if not sel_target_grp or not sel_reg_siswa:
                 st.warning("Pastikan kelompok dan siswa sudah tersedia.")
+            elif sel_reg_siswa["id"] in student_group_map:
+                existing_grp = student_group_map[sel_reg_siswa["id"]]
+                st.error(
+                    f"❌ Siswa '{sel_reg_siswa['name']}' sudah terdaftar di kelompok '{existing_grp}'! "
+                    "Tidak dapat didaftarkan ke kelompok lain sebelum dikeluarkan dari kelompok sebelumnya."
+                )
             else:
                 try:
                     database.add_study_group_member(sel_target_grp["id"], sel_reg_siswa["id"], is_inhal=False)
@@ -3574,6 +3850,10 @@ else:
 
         if target_file == "dashboard.html":
             def _render_dash_add_student_form(show_heading=True, show_cancel=False):
+                try:
+                    dash_progs = database.get_programs()
+                except Exception:
+                    dash_progs = []
                 with st.form("form_dash_add_student", clear_on_submit=True):
                     if show_heading:
                         st.markdown('<div class="card-heading">Tambah siswa baru</div>', unsafe_allow_html=True)
@@ -3582,11 +3862,23 @@ else:
                         d_nama = st.text_input("Nama siswa", placeholder="contoh: Alya Putri", key="dash_pop_nama")
                     with c_jenjang:
                         d_jenjang = st.selectbox("Jenjang", ["SD", "SMP", "SMA"], key="dash_pop_jenjang")
-                    c_wali, c_telp = st.columns(2)
+                    if dash_progs:
+                        d_program = st.selectbox(
+                            "Daftarkan ke program",
+                            dash_progs,
+                            key="dash_pop_program",
+                            format_func=lambda p: f"{p['name']} ({p['level']})",
+                        )
+                    else:
+                        d_program = None
+                        st.text_input("Daftarkan ke program", value="Belum ada program", disabled=True, key="dash_pop_no_program")
+                    c_wali, c_telp, c_tgl = st.columns([2, 2, 1.8])
                     with c_wali:
                         d_wali = st.text_input("Nama orang tua/wali", placeholder="contoh: Ibu Ratna", key="dash_pop_wali")
                     with c_telp:
                         d_telp = st.text_input("No. telepon wali", placeholder="08...", key="dash_pop_telp")
+                    with c_tgl:
+                        d_reg_date = st.date_input("Tanggal daftar", value=datetime.now(timezone(timedelta(hours=7))).date(), key="dash_pop_reg_date")
 
                     if show_cancel:
                         b1, b2, _ = st.columns([2, 1.5, 4])
@@ -3605,6 +3897,8 @@ else:
                     if btn_save:
                         if not d_nama.strip() or not d_wali.strip() or not d_telp.strip():
                             st.warning("Nama siswa, jenjang, nama orang tua/wali, dan no. telepon wajib diisi.")
+                        elif not d_program:
+                            st.warning("Pilih program belajar terlebih dahulu.")
                         else:
                             try:
                                 database.add_student(
@@ -3612,13 +3906,15 @@ else:
                                     level=d_jenjang,
                                     guardian_name=d_wali.strip(),
                                     phone=d_telp.strip(),
+                                    program_id=d_program["id"],
+                                    registration_date=d_reg_date,
                                 )
                                 try:
                                     database.sync_siswa_ke_html()
                                 except Exception:
                                     pass
                                 st.session_state["dash_show_add_student"] = False
-                                st.toast(f"✓ Siswa baru '{d_nama.strip()}' berhasil ditambahkan ke Neon!", icon="🎉")
+                                st.toast(f"✓ Siswa baru '{d_nama.strip()}' didaftarkan ke program {d_program['name']}!", icon="🎉")
                                 st.rerun()
                             except Exception as e:
                                 st.error(f"Gagal menambahkan siswa: {e}")
