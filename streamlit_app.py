@@ -2960,10 +2960,7 @@ elif menu == "Pembayaran":
             elif int(pay_amount) <= 0:
                 st.error("❌ Masukkan nominal pembayaran sesuai dengan tagihan.")
             elif int(pay_amount) != int(sel_bill["remaining_amount"]):
-                st.error(
-                    f"❌ Nominal yang diinput ({database.format_rupiah(pay_amount)}) harus sesuai dengan tagihan "
-                    f"({database.format_rupiah(sel_bill['remaining_amount'])})! Pembayaran tidak melayani cicilan."
-                )
+                st.error("Pembayaran tidak bisa di cicil !!")
             else:
                 try:
                     database.add_payment(sel_bill["bill_id"], int(pay_amount))

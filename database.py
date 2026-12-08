@@ -1806,10 +1806,7 @@ def add_payment(bill_id, amount, payment_method="Transfer Bank", notes=None):
 
             remaining = int(round(bill_total - already_paid))
             if amt != remaining:
-                raise ValueError(
-                    f"Nominal yang diinput harus sesuai dengan tagihan ({format_rupiah(remaining)})! "
-                    "Pembayaran tidak melayani cicilan."
-                )
+                raise ValueError("Pembayaran tidak bisa di cicil !!")
 
             rcpt_no = f"KWT-{datetime.now().strftime('%Y%m%d')}-{int(time.time() * 1000) % 10000:04d}"
             cur.execute(
