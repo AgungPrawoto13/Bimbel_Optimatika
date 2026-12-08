@@ -2747,10 +2747,10 @@ elif menu == "Tagihan":
                     )
             st.markdown(f'<div style="margin-top: 8px; display: flex; flex-wrap: wrap; gap: 4px;">{"".join(tarif_pills)}</div>', unsafe_allow_html=True)
 
-    # CARD 1B: FORM PERIODE & TOMBOL TERBITKAN (Ganti periode langsung update tabel)
+    # CARD 1B: FORM PERIODE, SORTIR & TOMBOL TERBITKAN (Ganti periode/sortir langsung update tabel)
     with st.container(border=True):
         st.markdown('<div class="card-box-marker"></div>', unsafe_allow_html=True)
-        c_p1, c_p2, _ = st.columns([5, 3, 4])
+        c_p1, c_p2, c_p3 = st.columns([4, 4, 3.5])
         with c_p1:
             sel_periode = st.selectbox(
                 "Periode tagihan",
@@ -2758,7 +2758,17 @@ elif menu == "Tagihan":
                 key="tagihan_periode_select",
             )
         with c_p2:
-            btn_terbitkan = st.button("Terbitkan untuk semua siswa", key="btn_terbitkan_tagihan", type="primary")
+            sel_sort_tagihan = st.selectbox(
+                "Urutkan berdasarkan",
+                [
+                    "Default (No. Tagihan)",
+                    "Jatuh Tempo Terdekat",
+                    "Jatuh Tempo Terjauh",
+                ],
+                key="tagihan_sort_select",
+            )
+        with c_p3:
+            btn_terbitkan = st.button("Terbitkan untuk semua siswa", key="btn_terbitkan_tagihan", type="primary", use_container_width=True)
 
         if btn_terbitkan:
             try:
@@ -2779,7 +2789,7 @@ elif menu == "Tagihan":
     with st.container(border=True):
         st.markdown('<div class="table-card-marker"></div>', unsafe_allow_html=True)
 
-        th1, th2, th3, th4, th5, th6 = st.columns([2.1, 2.3, 1.9, 1.3, 1.2, 1.2])
+        th1, th2, th3, th4, th5, th6, th7 = st.columns([1.9, 1.8, 2.0, 1.2, 1.2, 1.3, 1.1])
         with th1:
             st.markdown('<div class="table-th table-header-marker">NO. TAGIHAN</div>', unsafe_allow_html=True)
         with th2:
@@ -2791,10 +2801,24 @@ elif menu == "Tagihan":
         with th5:
             st.markdown('<div class="table-th">JATUH TEMPO</div>', unsafe_allow_html=True)
         with th6:
+            st.markdown('<div class="table-th">STATUS</div>', unsafe_allow_html=True)
+        with th7:
             st.markdown('<div class="table-th" style="text-align:right;">NOMINAL</div>', unsafe_allow_html=True)
 
         try:
             period_bills = database.get_bills_by_period(sel_periode)
+            if sel_sort_tagihan == "Jatuh Tempo Terdekat":
+                period_bills = sorted(
+                    period_bills,
+                    key=lambda b: (str(b.get("due_date") or "9999-12-31"), int(b.get("bill_id") or 0)),
+                )
+            elif sel_sort_tagihan == "Jatuh Tempo Terjauh":
+                period_bills = sorted(
+                    period_bills,
+                    key=lambda b: (str(b.get("due_date") or "0000-01-01"), -int(b.get("bill_id") or 0)),
+                    reverse=True,
+                )
+
             if not period_bills:
                 st.markdown(
                     "<p style='text-align: center; color: #64748b; padding: 48px 20px; margin: 0; font-size: 14.5px;'>"
@@ -2803,20 +2827,15 @@ elif menu == "Tagihan":
                 )
             else:
                 for b in period_bills:
-                    r1, r2, r3, r4, r5, r6 = st.columns([2.1, 2.3, 1.9, 1.3, 1.2, 1.2])
+                    r1, r2, r3, r4, r5, r6, r7 = st.columns([1.9, 1.8, 2.0, 1.2, 1.2, 1.3, 1.1])
                     with r1:
                         st.markdown(
                             f'<code style="font-size:13px; color:#d63384;">{html.escape(b["invoice_no"])}</code>',
                             unsafe_allow_html=True,
                         )
                     with r2:
-                        badge_status = (
-                            '<span class="badge-status badge-status-lunas" style="font-size: 11px; padding: 2px 8px; margin-left: 6px;">Sudah Bayar</span>'
-                            if b.get("is_lunas")
-                            else '<span class="badge-status badge-status-belum" style="font-size: 11px; padding: 2px 8px; margin-left: 6px;">Belum Bayar</span>'
-                        )
                         st.markdown(
-                            f'<div class="program-name-cell">{html.escape(b["student_name"])} {badge_status}</div>',
+                            f'<div class="program-name-cell">{html.escape(b["student_name"])}</div>',
                             unsafe_allow_html=True,
                         )
                     with r3:
@@ -2835,6 +2854,13 @@ elif menu == "Tagihan":
                             unsafe_allow_html=True,
                         )
                     with r6:
+                        badge_status = (
+                            '<span class="badge-status badge-status-lunas" style="font-size: 11.5px; padding: 3px 10px;">Sudah Bayar</span>'
+                            if b.get("is_lunas")
+                            else '<span class="badge-status badge-status-belum" style="font-size: 11.5px; padding: 3px 10px;">Belum Bayar</span>'
+                        )
+                        st.markdown(badge_status, unsafe_allow_html=True)
+                    with r7:
                         amt = b.get("total_amount") or b.get("amount") or 0
                         st.markdown(
                             f'<div class="program-name-cell" style="text-align:right;">{database.format_rupiah(amt)}</div>',

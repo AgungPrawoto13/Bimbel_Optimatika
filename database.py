@@ -1500,19 +1500,29 @@ def get_default_due_date(ref_date=None, due_day=5):
 
 
 def _sync_period_due_dates(cur):
-    """Menyelaraskan due_date tagihan terbitan periode (TGH-YYYYMM-NNN) dengan aturan tanggal 5 & tanggal daftar siswa."""
+    """Menyelaraskan due_date tagihan terbitan periode (TGH-YYYYMM-NNN) & membersihkan tagihan periode sebelum bulan daftar siswa."""
     try:
         cur.execute(
             """
-            SELECT b.id, b.period, b.due_date, s.registration_date, s.created_at
+            SELECT
+                b.id,
+                b.period,
+                b.due_date,
+                s.registration_date,
+                s.created_at,
+                (SELECT COUNT(*) FROM payments p WHERE p.bill_id = b.id) AS pay_cnt
             FROM bills b
             LEFT JOIN students s ON b.student_id = s.id
             WHERE b.invoice_no ~ '^TGH-[0-9]{6}-[0-9]{3}$'
               AND b.period IS NOT NULL;
             """
         )
-        for b_id, b_period, b_due, s_reg, s_created in cur.fetchall():
+        for b_id, b_period, b_due, s_reg, s_created, pay_cnt in cur.fetchall():
             reg_dt = _parse_date_only(s_reg) or _parse_date_only(s_created)
+            _, period_base_due = _parse_period_ym_and_due(b_period, due_day=5)
+            if reg_dt and (reg_dt.year, reg_dt.month) > (period_base_due.year, period_base_due.month) and int(pay_cnt or 0) == 0:
+                cur.execute("DELETE FROM bills WHERE id = %s;", (b_id,))
+                continue
             expected_due = _compute_bill_due_date(b_period, registration_date=reg_dt, due_day=5)
             current_due = _parse_date_only(b_due)
             if current_due != expected_due:
@@ -1562,7 +1572,7 @@ def _ensure_cascade_fk(cur, child_table, child_col, parent_table, constraint_nam
 
 
 def _ensure_billing_tables_and_seed(conn):
-    """Memastikan tabel bills & payments ada dan mengisi data awal jika masih kosong."""
+    """Memastikan tabel bills & payments ada serta menyelaraskan jatuh tempo tanpa mengisi data dummy otomatis."""
     with conn.cursor() as cur:
         cur.execute("""
             CREATE TABLE IF NOT EXISTS bills (
@@ -1601,36 +1611,6 @@ def _ensure_billing_tables_and_seed(conn):
         bill_count = cur.fetchone()[0]
         if bill_count > 0:
             _sync_period_due_dates(cur)
-        if bill_count == 0:
-            today_wib = datetime.now(timezone(timedelta(hours=7))).date()
-            oct_due = date(2026, 10, 5)
-            nov_due = date(2026, 11, 5)
-
-            seed_bills = [
-                ("TGH-202610-001", "Alya Putri", "Calistung", 200000, oct_due, "Lunas", 200000, "KWT-202610-001", "Oktober 2026"),
-                ("TGH-202610-002", "Bagas Pratama", "Matematika SMP", 300000, oct_due, "Belum Lunas", 0, None, "Oktober 2026"),
-                ("TGH-202610-003", "Citra Maharani", "Persiapan UTBK", 450000, nov_due, "Belum Lunas", 0, None, "Oktober 2026"),
-                ("TGH-202610-004", "Dimas Aditya", "Matematika SMP", 300000, oct_due, "Belum Lunas", 0, None, "Oktober 2026"),
-                ("TGH-202610-005", "Eka Lestari", "Matematika SD", 250000, nov_due, "Belum Lunas", 0, None, "Oktober 2026"),
-            ]
-            for inv, sname, pname, amt, ddate, st, paid_amt, rcpt, prd in seed_bills:
-                cur.execute(
-                    """
-                    INSERT INTO bills (invoice_no, student_name, program_name, amount, due_date, status, period)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s)
-                    RETURNING id;
-                    """,
-                    (inv, sname, pname, amt, ddate, st, prd),
-                )
-                b_id = cur.fetchone()[0]
-                if paid_amt > 0 and rcpt:
-                    cur.execute(
-                        """
-                        INSERT INTO payments (receipt_no, bill_id, amount, payment_date, payment_method, notes)
-                        VALUES (%s, %s, %s, %s, %s, %s);
-                        """,
-                        (rcpt, b_id, paid_amt, today_wib, "Transfer Bank", "Pembayaran awal"),
-                    )
     conn.commit()
 
 
@@ -1934,9 +1914,18 @@ def publish_bills_for_period(period="Oktober 2026"):
                 if r[0] is None and r[1]
             }
 
+            ym, period_base_due = _parse_period_ym_and_due(period, due_day=5)
+            period_ym_tuple = (period_base_due.year, period_base_due.month)
+
             students_data = []
             for s in students:
                 s_id, s_name, s_prog_id, s_reg_date, s_created_at, p_id, p_name, p_price = s
+                reg_dt = _parse_date_only(s_reg_date) or _parse_date_only(s_created_at)
+
+                # Siswa yang baru mendaftar di bulan setelah periode tagihan tidak ditagih pada periode sebelumnya
+                if reg_dt and (reg_dt.year, reg_dt.month) > period_ym_tuple:
+                    continue
+
                 if s_id in existing_student_ids:
                     continue
                 if str(s_name or "").strip().lower() in existing_unlinked_names:
@@ -1955,14 +1944,15 @@ def publish_bills_for_period(period="Oktober 2026"):
                         "Tetapkan harga tarif di menu Tagihan terlebih dahulu."
                     )
 
-                reg_dt = _parse_date_only(s_reg_date) or _parse_date_only(s_created_at)
                 due_dt = _compute_bill_due_date(period, registration_date=reg_dt, due_day=5)
                 students_data.append((s_id, s_name, p_name, tarif_val, due_dt))
 
             if not students_data:
+                if not existing_rows:
+                    raise ValueError(
+                        f"Tidak ada siswa aktif yang sudah terdaftar pada periode {period}."
+                    )
                 return get_bills_by_period(period)
-
-            ym, _ = _parse_period_ym_and_due(period, due_day=5)
 
             cur.execute(
                 "SELECT invoice_no FROM bills WHERE invoice_no LIKE %s;",
@@ -2644,7 +2634,7 @@ def sync_pembayaran_ke_html():
 
 
 def sync_tagihan_ke_html(period="Oktober 2026"):
-    """Menyinkronkan daftar tagihan per periode ke public/tagihan.html dengan format asli (NO. TAGIHAN, SISWA, PROGRAM, PERIODE, NOMINAL)."""
+    """Menyinkronkan daftar tagihan per periode ke public/tagihan.html dengan kolom STATUS terpisah."""
     if not os.path.exists(TAGIHAN_HTML_FILE):
         raise FileNotFoundError(f"File tidak ditemukan: {TAGIHAN_HTML_FILE}")
 
@@ -2652,7 +2642,7 @@ def sync_tagihan_ke_html(period="Oktober 2026"):
 
     if not bills:
         rows_html = """              <tr id="emptyRow">
-                <td colspan="6" class="text-center py-5 text-muted" style="font-size: 14.5px;">
+                <td colspan="7" class="text-center py-5 text-muted" style="font-size: 14.5px;">
                   Belum ada tagihan pada periode ini.
                 </td>
               </tr>\n"""
@@ -2660,16 +2650,17 @@ def sync_tagihan_ke_html(period="Oktober 2026"):
         rows_list = []
         for b in bills:
             badge_status = (
-                '<span class="badge-status badge-status-lunas ms-2" style="font-size: 11px; padding: 2px 10px;">Sudah Bayar</span>'
+                '<span class="badge-status badge-status-lunas" style="font-size: 11.5px; padding: 3px 10px;">Sudah Bayar</span>'
                 if b["is_lunas"]
-                else '<span class="badge-status badge-status-belum ms-2" style="font-size: 11px; padding: 2px 10px;">Belum Bayar</span>'
+                else '<span class="badge-status badge-status-belum" style="font-size: 11.5px; padding: 3px 10px;">Belum Bayar</span>'
             )
             row = f"""              <tr>
                 <td><code>{html_lib.escape(b["invoice_no"])}</code></td>
-                <td><strong>{html_lib.escape(b["student_name"])}</strong>{badge_status}</td>
+                <td><strong>{html_lib.escape(b["student_name"])}</strong></td>
                 <td>{html_lib.escape(b["program_name"])}</td>
                 <td>{html_lib.escape(b.get("period") or period)}</td>
                 <td>{html_lib.escape(b.get("due_date_str") or "-")}</td>
+                <td>{badge_status}</td>
                 <td class="text-end pe-4"><strong>{format_rupiah(b["total_amount"])}</strong></td>
               </tr>"""
             rows_list.append(row)

@@ -29,19 +29,19 @@
         <div class="col-12 col-md-4">
           <div class="stat-card stat-card-lunas">
             <div class="stat-label">LUNAS</div>
-            <div class="stat-value" id="statLunas">1</div>
+            <div class="stat-value" id="statLunas">0</div>
           </div>
         </div>
         <div class="col-12 col-md-4">
           <div class="stat-card stat-card-belum">
             <div class="stat-label">BELUM LUNAS</div>
-            <div class="stat-value" id="statBelum">2</div>
+            <div class="stat-value" id="statBelum">0</div>
           </div>
         </div>
         <div class="col-12 col-md-4">
           <div class="stat-card stat-card-menunggak">
             <div class="stat-label">MENUNGGAK</div>
-            <div class="stat-value" id="statMenunggak">2</div>
+            <div class="stat-value" id="statMenunggak">0</div>
           </div>
         </div>
       </div>
@@ -57,11 +57,7 @@
             <div class="col-12 col-md-5">
               <label for="selectTagihan" class="form-label-custom">Tagihan</label>
               <select class="form-select-custom" id="selectTagihan" onchange="isiSisaOtomatis()">
-                <option value="1" data-sisa="0" selected>Alya Putri (Oktober 2026) · sisa Rp 0</option>
-                <option value="2" data-sisa="150000">Bagas Pratama (Oktober 2026) · sisa Rp 150.000</option>
-                <option value="3" data-sisa="450000">Citra Maharani (November 2026) · sisa Rp 450.000</option>
-                <option value="4" data-sisa="300000">Dimas Aditya (Oktober 2026) · sisa Rp 300.000</option>
-                <option value="5" data-sisa="150000">Eka Lestari (November 2026) · sisa Rp 150.000</option>
+                <option value="">Belum ada tagihan</option>
               </select>
             </div>
             <div class="col-12 col-md-4">
@@ -122,64 +118,7 @@
             <tbody id="pembayaranListBody">
               <!-- DATA_PEMBAYARAN_START -->
               <tr>
-                <td><strong>Alya Putri</strong></td>
-                <td>Oktober 2026</td>
-                <td>10/10/2026</td>
-                <td>Rp 200.000</td>
-                <td>Rp 200.000</td>
-                <td>Rp 0</td>
-                <td><span class="badge-status badge-status-lunas">Lunas</span></td>
-                <td class="text-end pe-4">
-                  <button type="button" class="btn-delete-pill" onclick="hapusPembayaran(1, 'Alya Putri', 200000)">Reset Bayar</button>
-                </td>
-              </tr>
-              <tr>
-                <td><strong>Bagas Pratama</strong></td>
-                <td>Oktober 2026</td>
-                <td>10/10/2026</td>
-                <td>Rp 300.000</td>
-                <td>Rp 150.000</td>
-                <td>Rp 150.000</td>
-                <td><span class="badge-status badge-status-menunggak">Menunggak</span></td>
-                <td class="text-end pe-4">
-                  <button type="button" class="btn-delete-pill" onclick="hapusPembayaran(2, 'Bagas Pratama', 150000)">Reset Bayar</button>
-                </td>
-              </tr>
-              <tr>
-                <td><strong>Citra Maharani</strong></td>
-                <td>November 2026</td>
-                <td>10/11/2026</td>
-                <td>Rp 450.000</td>
-                <td>Rp 0</td>
-                <td>Rp 450.000</td>
-                <td><span class="badge-status badge-status-belum">Belum lunas</span></td>
-                <td class="text-end pe-4">
-                  <button type="button" class="btn-delete-pill" onclick="hapusPembayaran(3, 'Citra Maharani', 0)">Hapus</button>
-                </td>
-              </tr>
-              <tr>
-                <td><strong>Dimas Aditya</strong></td>
-                <td>Oktober 2026</td>
-                <td>10/10/2026</td>
-                <td>Rp 300.000</td>
-                <td>Rp 0</td>
-                <td>Rp 300.000</td>
-                <td><span class="badge-status badge-status-menunggak">Menunggak</span></td>
-                <td class="text-end pe-4">
-                  <button type="button" class="btn-delete-pill" onclick="hapusPembayaran(4, 'Dimas Aditya', 0)">Hapus</button>
-                </td>
-              </tr>
-              <tr>
-                <td><strong>Eka Lestari</strong></td>
-                <td>November 2026</td>
-                <td>10/11/2026</td>
-                <td>Rp 250.000</td>
-                <td>Rp 100.000</td>
-                <td>Rp 150.000</td>
-                <td><span class="badge-status badge-status-belum">Belum lunas</span></td>
-                <td class="text-end pe-4">
-                  <button type="button" class="btn-delete-pill" onclick="hapusPembayaran(5, 'Eka Lestari', 100000)">Reset Bayar</button>
-                </td>
+                <td colspan="8" class="text-center py-4 text-muted">Belum ada data tagihan pembayaran di database Neon.</td>
               </tr>
               <!-- DATA_PEMBAYARAN_END -->
             </tbody>

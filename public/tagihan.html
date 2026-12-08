@@ -49,12 +49,12 @@
         <div id="tarifSummaryBadges" class="d-flex flex-wrap gap-2 mt-3"></div>
       </div>
 
-      <!-- CARD 1B: FORM PERIODE & TOMBOL TERBITKAN -->
+      <!-- CARD 1B: FORM PERIODE, SORTIR & TOMBOL TERBITKAN -->
       <div class="custom-card mb-4">
         <form onsubmit="event.preventDefault(); terbitkanTagihan();">
           <div class="row g-3 align-items-end">
             <!-- Pilihan Periode Tagihan -->
-            <div class="col-12 col-md-7 col-lg-6">
+            <div class="col-12 col-md-4">
               <label for="selectPeriode" class="form-label-custom">Periode tagihan</label>
               <select class="form-select-custom" id="selectPeriode" onchange="gantiPeriode()">
                 <option value="Oktober 2026" selected>Oktober 2026</option>
@@ -64,9 +64,19 @@
               </select>
             </div>
 
+            <!-- Sortir Jatuh Tempo -->
+            <div class="col-12 col-md-4">
+              <label for="selectSortirTagihan" class="form-label-custom">Urutkan berdasarkan</label>
+              <select class="form-select-custom" id="selectSortirTagihan" onchange="terapkanSortirTagihan()">
+                <option value="default" selected>Default (No. Tagihan)</option>
+                <option value="due_asc">Jatuh Tempo Terdekat</option>
+                <option value="due_desc">Jatuh Tempo Terjauh</option>
+              </select>
+            </div>
+
             <!-- Tombol Terbitkan Untuk Semua Siswa -->
-            <div class="col-12 col-md-auto">
-              <button type="submit" class="btn-primary-custom" id="btnTerbitkan">
+            <div class="col-12 col-md-4">
+              <button type="submit" class="btn-primary-custom w-100" id="btnTerbitkan">
                 Terbitkan untuk semua siswa
               </button>
             </div>
@@ -80,18 +90,19 @@
           <table class="custom-table" id="tableTagihan">
             <thead>
               <tr>
-                <th style="width: 21%;">NO. TAGIHAN</th>
-                <th style="width: 23%;">SISWA</th>
-                <th style="width: 19%;">PROGRAM</th>
-                <th style="width: 13%;">PERIODE</th>
-                <th style="width: 12%;">JATUH TEMPO</th>
-                <th style="width: 12%; text-align: right; padding-right: 28px;">NOMINAL</th>
+                <th style="width: 18%;">NO. TAGIHAN</th>
+                <th style="width: 17%;">SISWA</th>
+                <th style="width: 20%;">PROGRAM</th>
+                <th style="width: 12%;">PERIODE</th>
+                <th style="width: 11%;">JATUH TEMPO</th>
+                <th style="width: 11%;">STATUS</th>
+                <th style="width: 11%; text-align: right; padding-right: 28px;">NOMINAL</th>
               </tr>
             </thead>
             <tbody id="tagihanListBody">
               <!-- DATA_TAGIHAN_START -->
               <tr id="emptyRow">
-                <td colspan="6" class="text-center py-5 text-muted" style="font-size: 14.5px;">
+                <td colspan="7" class="text-center py-5 text-muted" style="font-size: 14.5px;">
                   Belum ada tagihan pada periode ini.
                 </td>
               </tr>
@@ -194,12 +205,28 @@
       }
     }
 
+    let currentTagihanBills = [];
+
+    function terapkanSortirTagihan() {
+      const periode = document.getElementById('selectPeriode').value;
+      renderTagihanTabel(currentTagihanBills, periode);
+    }
+
     function renderTagihanTabel(bills, periode) {
+      currentTagihanBills = Array.isArray(bills) ? [...bills] : [];
+      const sortMode = (document.getElementById('selectSortirTagihan') || {}).value || 'default';
+      let sortedBills = [...currentTagihanBills];
+      if (sortMode === 'due_asc') {
+        sortedBills.sort((a, b) => String(a.due_date || '9999-12-31').localeCompare(String(b.due_date || '9999-12-31')) || (Number(a.bill_id || 0) - Number(b.bill_id || 0)));
+      } else if (sortMode === 'due_desc') {
+        sortedBills.sort((a, b) => String(b.due_date || '0000-01-01').localeCompare(String(a.due_date || '0000-01-01')) || (Number(a.bill_id || 0) - Number(b.bill_id || 0)));
+      }
+
       const tbody = document.getElementById('tagihanListBody');
-      if (!bills || bills.length === 0) {
+      if (sortedBills.length === 0) {
         tbody.innerHTML = `
           <tr id="emptyRow">
-            <td colspan="6" class="text-center py-5 text-muted" style="font-size: 14.5px;">
+            <td colspan="7" class="text-center py-5 text-muted" style="font-size: 14.5px;">
               Belum ada tagihan pada periode ini.
             </td>
           </tr>
@@ -207,18 +234,19 @@
         return;
       }
 
-      tbody.innerHTML = bills.map(b => {
+      tbody.innerHTML = sortedBills.map(b => {
         const badgeStatus = b.is_lunas
-          ? '<span class="badge-status badge-status-lunas ms-2" style="font-size: 11px; padding: 2px 10px;">Sudah Bayar</span>'
-          : '<span class="badge-status badge-status-belum ms-2" style="font-size: 11px; padding: 2px 10px;">Belum Bayar</span>';
+          ? '<span class="badge-status badge-status-lunas" style="font-size: 11.5px; padding: 3px 10px;">Sudah Bayar</span>'
+          : '<span class="badge-status badge-status-belum" style="font-size: 11.5px; padding: 3px 10px;">Belum Bayar</span>';
 
         return `
           <tr>
             <td><code>${escapeHtml(b.invoice_no)}</code></td>
-            <td><strong>${escapeHtml(b.student_name)}</strong>${badgeStatus}</td>
+            <td><strong>${escapeHtml(b.student_name)}</strong></td>
             <td>${escapeHtml(b.program_name)}</td>
             <td>${escapeHtml(b.period || periode)}</td>
             <td>${escapeHtml(b.due_date_str || '-')}</td>
+            <td>${badgeStatus}</td>
             <td class="text-end pe-4"><strong>${formatRupiah(b.total_amount || b.amount)}</strong></td>
           </tr>
         `;
