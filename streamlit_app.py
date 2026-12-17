@@ -27,6 +27,8 @@ if _db_file and os.path.exists(_db_file):
         or not hasattr(database, "inject_dashboard_spp_monitoring_html")
         or not hasattr(database, "get_inhal_schedules")
         or not hasattr(database, "add_inhal_schedule")
+        or not hasattr(database, "get_indonesian_day_name")
+        or not hasattr(database, "next_weekday_date")
     ):
         importlib.reload(database)
         st.session_state["_db_mtime"] = _db_mtime
@@ -2757,7 +2759,10 @@ elif menu == "Jadwal":
                     key="jadwal_inhal_mode",
                 )
 
-                ic1, ic2, ic3, ic4 = st.columns([2.8, 2.5, 1.8, 2.2])
+                today_wib_d = datetime.now(timezone(timedelta(hours=7))).date()
+                default_abs_d = today_wib_d if today_wib_d.weekday() < 5 else database.next_weekday_date(today_wib_d, min_offset_days=0)
+
+                ic1, ic2, ic3 = st.columns([3.0, 3.0, 2.2])
                 with ic1:
                     ih_student = st.selectbox(
                         "Siswa yang berhalangan",
@@ -2777,36 +2782,45 @@ elif menu == "Jadwal":
                         format_func=lambda p: f"{p['name']} ({p['level']})",
                     )
                 with ic3:
-                    ih_absent_day = st.selectbox(
-                        "Hari berhalangan",
-                        list(database.ALLOWED_SCHEDULE_DAYS),
-                        key="jadwal_inhal_abs_day",
-                    )
-                with ic4:
                     ih_reason = st.selectbox(
                         "Alasan berhalangan",
                         ["Sakit", "Izin Sekolah", "Keperluan Keluarga", "Bentrok Ujian/Les Lain", "Lainnya"],
                         key="jadwal_inhal_reason",
                     )
 
-                today_wib_d = datetime.now(timezone(timedelta(hours=7))).date()
-                id1, id2, id3 = st.columns([2, 2, 4])
-                with id1:
-                    ih_absent_date = st.date_input("Tanggal berhalangan", value=today_wib_d, key="jadwal_inhal_abs_date")
-                with id2:
-                    ih_repl_date = st.date_input("Tanggal pengganti", value=today_wib_d + timedelta(days=1), key="jadwal_inhal_repl_date")
-                with id3:
-                    ih_notes = st.text_input("Catatan materi / keterangan (opsional)", placeholder="contoh: Ganti pertemuan Bab Aljabar", key="jadwal_inhal_notes")
-
                 if ih_mode == "Buat Jadwal Baru Khusus":
-                    nb1, nb2, nb3, nb4, nb5 = st.columns([1.8, 1.5, 1.5, 2.4, 2.6])
+                    id1, id2, id3, id4, id5 = st.columns([1.8, 1.4, 1.8, 1.4, 3.2])
+                    with id1:
+                        ih_absent_date = st.date_input("Tanggal berhalangan", value=default_abs_d, key="jadwal_inhal_abs_date")
+                    ih_absent_day = database.get_indonesian_day_name(ih_absent_date)
+                    with id2:
+                        abs_day_lbl = ih_absent_day if ih_absent_day in database.ALLOWED_SCHEDULE_DAYS else f"{ih_absent_day} (Libur)"
+                        st.text_input("Hari berhalangan", value=abs_day_lbl, disabled=True, key="jadwal_inhal_abs_day_auto")
+                    with id3:
+                        default_repl_d = database.next_weekday_date(ih_absent_date, min_offset_days=1)
+                        if st.session_state.get("_last_inhal_mode") != ih_mode:
+                            st.session_state["jadwal_inhal_repl_date"] = default_repl_d
+                        ih_repl_date = st.date_input("Tanggal pengganti", value=default_repl_d, key="jadwal_inhal_repl_date")
+                    ih_repl_day = database.get_indonesian_day_name(ih_repl_date)
+                    with id4:
+                        repl_day_lbl = ih_repl_day if ih_repl_day in database.ALLOWED_SCHEDULE_DAYS else f"{ih_repl_day} (Libur)"
+                        st.text_input("Hari pengganti", value=repl_day_lbl, disabled=True, key="jadwal_inhal_repl_day_auto")
+                    with id5:
+                        ih_notes = st.text_input("Catatan materi / keterangan (opsional)", placeholder="contoh: Ganti pertemuan Bab Aljabar", key="jadwal_inhal_notes")
+
+                    st.session_state["_last_inhal_mode"] = ih_mode
+
+                    if ih_absent_day not in database.ALLOWED_SCHEDULE_DAYS:
+                        st.warning(f"⚠️ Tanggal berhalangan ({ih_absent_date.strftime('%d/%m/%Y')}) jatuh pada hari **{ih_absent_day}**. Pilih tanggal di hari Senin s/d Jumat.")
+                    if ih_repl_day not in database.ALLOWED_SCHEDULE_DAYS:
+                        st.warning(f"⚠️ Tanggal pengganti ({ih_repl_date.strftime('%d/%m/%Y')}) jatuh pada hari **{ih_repl_day}**. Pilih tanggal di hari Senin s/d Jumat.")
+
+                    nb1, nb2, nb3, nb4 = st.columns([1.6, 1.6, 2.8, 3.0])
                     with nb1:
-                        ih_repl_day = st.selectbox("Hari pengganti", list(database.ALLOWED_SCHEDULE_DAYS), index=1, key="jadwal_inhal_repl_day")
-                    with nb2:
                         ih_start = st.text_input("Jam mulai", value="15:00", placeholder="15:00", key="jadwal_inhal_start")
-                    with nb3:
+                    with nb2:
                         ih_end = st.text_input("Jam selesai", value="16:30", placeholder="16:30", key="jadwal_inhal_end")
-                    with nb4:
+                    with nb3:
                         ih_room = st.selectbox(
                             "Ruang belajar",
                             room_opts,
@@ -2815,7 +2829,7 @@ elif menu == "Jadwal":
                         ) if room_opts else None
                         if not room_opts:
                             st.text_input("Ruang belajar", value="Belum ada ruang", disabled=True, key="jadwal_inhal_no_room")
-                    with nb5:
+                    with nb4:
                         matched_ih_tutors = [
                             t for t in tutor_opts
                             if database.tutor_matches_program(t.get("specialty"), ih_prog["name"])
@@ -2852,7 +2866,7 @@ elif menu == "Jadwal":
                                     notes=ih_notes,
                                 )
                                 st.toast(
-                                    f"✓ Jadwal pengganti baru untuk '{ih_student['name']}' ({ih_repl_day}, {ih_start}–{ih_end} di {ih_room['name']}) tersimpan ke Neon!",
+                                    f"✓ Jadwal pengganti baru untuk '{ih_student['name']}' ({ih_repl_day}, {ih_repl_date.strftime('%d/%m/%Y')} {ih_start}–{ih_end} di {ih_room['name']}) tersimpan ke Neon!",
                                     icon="🎉",
                                 )
                                 st.rerun()
@@ -2867,13 +2881,27 @@ elif menu == "Jadwal":
                         if g.get("program_id") == ih_prog["id"]
                         or database.tutor_matches_program(g.get("program_name"), ih_prog["name"])
                     ]
+                    id1, id2, id3 = st.columns([2, 1.5, 4.5])
+                    with id1:
+                        ih_absent_date = st.date_input("Tanggal berhalangan", value=default_abs_d, key="jadwal_inhal_abs_date")
+                    ih_absent_day = database.get_indonesian_day_name(ih_absent_date)
+                    with id2:
+                        abs_day_lbl = ih_absent_day if ih_absent_day in database.ALLOWED_SCHEDULE_DAYS else f"{ih_absent_day} (Libur)"
+                        st.text_input("Hari berhalangan", value=abs_day_lbl, disabled=True, key="jadwal_inhal_abs_day_auto")
+                    with id3:
+                        ih_notes = st.text_input("Catatan materi / keterangan (opsional)", placeholder="contoh: Ganti pertemuan Bab Aljabar", key="jadwal_inhal_notes")
+
+                    if ih_absent_day not in database.ALLOWED_SCHEDULE_DAYS:
+                        st.warning(f"⚠️ Tanggal berhalangan ({ih_absent_date.strftime('%d/%m/%Y')}) jatuh pada hari **{ih_absent_day}**. Pilih tanggal di hari Senin s/d Jumat.")
+
                     if not matching_groups_ih:
+                        st.session_state["_last_inhal_mode"] = ih_mode
                         st.info(
                             f"Belum ada kelompok belajar untuk program **{ih_prog['name']}**. "
                             "Pilih mode **Buat Jadwal Baru Khusus** di atas untuk langsung membuat jadwal pengganti tersendiri."
                         )
                     else:
-                        gk1, gk2, gk3, gk4 = st.columns([3.5, 2.0, 1.5, 1.5])
+                        gk1, gk2, gk3, gk4, gk5 = st.columns([3.0, 1.7, 1.8, 1.2, 1.2])
                         with gk1:
                             ih_target_grp = st.selectbox(
                                 "Pilih kelompok belajar tujuan",
@@ -2885,15 +2913,32 @@ elif menu == "Jadwal":
                         grp_days = [s["day"] for s in grp_scheds if s.get("day") in database.ALLOWED_SCHEDULE_DAYS]
                         with gk2:
                             ih_grp_day = st.selectbox(
-                                "Hari pengganti",
+                                "Hari kelompok",
                                 grp_days if grp_days else list(database.ALLOWED_SCHEDULE_DAYS),
                                 key="jadwal_inhal_grp_day",
                             )
-                        matched_day_sc = next((s for s in grp_scheds if s["day"] == ih_grp_day), grp_scheds[0] if grp_scheds else None)
+                        suggested_grp_date = database.next_weekday_date(ih_absent_date, target_day_name=ih_grp_day, min_offset_days=1)
+                        grp_sync_token = f"{ih_target_grp['id']}|{ih_grp_day}"
+                        if st.session_state.get("_last_inhal_grp_sync") != grp_sync_token or st.session_state.get("_last_inhal_mode") != ih_mode:
+                            st.session_state["jadwal_inhal_repl_date"] = suggested_grp_date
+                            st.session_state["_last_inhal_grp_sync"] = grp_sync_token
+                        st.session_state["_last_inhal_mode"] = ih_mode
+
                         with gk3:
-                            ih_grp_start = st.text_input("Jam mulai", value=(matched_day_sc["start_time"] if matched_day_sc else "15:00"), key="jadwal_inhal_grp_start")
+                            ih_repl_date = st.date_input("Tanggal pengganti", value=suggested_grp_date, key="jadwal_inhal_repl_date")
+                        actual_grp_date_day = database.get_indonesian_day_name(ih_repl_date)
+
+                        matched_day_sc = next((s for s in grp_scheds if s["day"] == ih_grp_day), grp_scheds[0] if grp_scheds else None)
                         with gk4:
+                            ih_grp_start = st.text_input("Jam mulai", value=(matched_day_sc["start_time"] if matched_day_sc else "15:00"), key="jadwal_inhal_grp_start")
+                        with gk5:
                             ih_grp_end = st.text_input("Jam selesai", value=(matched_day_sc["end_time"] if matched_day_sc else "16:30"), key="jadwal_inhal_grp_end")
+
+                        if actual_grp_date_day != ih_grp_day:
+                            st.warning(
+                                f"⚠️ Tanggal pengganti **{ih_repl_date.strftime('%d/%m/%Y')}** adalah hari **{actual_grp_date_day}**, "
+                                f"sedangkan jadwal kelompok yang dipilih adalah hari **{ih_grp_day}** (disarankan: {suggested_grp_date.strftime('%d/%m/%Y')})."
+                            )
 
                         inhal_cnt_map = database.get_group_inhal_counts(replacement_day=ih_grp_day, replacement_date=ih_repl_date)
                         active_inhal_for_grp = sum(inhal_cnt_map.get(rid, 0) for rid in (ih_target_grp.get("row_ids") or [ih_target_grp["id"]]))
@@ -2925,7 +2970,7 @@ elif menu == "Jadwal":
                                     notes=ih_notes,
                                 )
                                 st.toast(
-                                    f"✓ '{ih_student['name']}' dijadwalkan inhal ke '{ih_target_grp['name']}' ({ih_grp_day} {ih_grp_start}–{ih_grp_end})!",
+                                    f"✓ '{ih_student['name']}' dijadwalkan inhal ke '{ih_target_grp['name']}' ({ih_grp_day}, {ih_repl_date.strftime('%d/%m/%Y')} {ih_grp_start}–{ih_grp_end})!",
                                     icon="🎉",
                                 )
                                 st.rerun()
@@ -4036,10 +4081,25 @@ elif menu == "Kelompok Belajar":
                 with kb_c4:
                     kb_end = st.text_input("Jam selesai", value="16:30", key="kb_custom_inhal_end")
                 kb_d1, kb_d2 = st.columns([2, 4])
+                kb_today_d = datetime.now(timezone(timedelta(hours=7))).date()
+                kb_suggested_d = database.next_weekday_date(kb_today_d, target_day_name=inhal_search["hari_tujuan"], min_offset_days=0)
+                if st.session_state.get("_last_kb_hari_tujuan") != inhal_search["hari_tujuan"]:
+                    st.session_state["kb_custom_inhal_date"] = kb_suggested_d
+                    st.session_state["_last_kb_hari_tujuan"] = inhal_search["hari_tujuan"]
                 with kb_d1:
-                    kb_repl_date = st.date_input("Tanggal pengganti", value=datetime.now(timezone(timedelta(hours=7))).date() + timedelta(days=1), key="kb_custom_inhal_date")
+                    kb_repl_date = st.date_input(
+                        f"Tanggal pengganti ({inhal_search['hari_tujuan']})",
+                        value=kb_suggested_d,
+                        key="kb_custom_inhal_date",
+                    )
                 with kb_d2:
                     kb_notes = st.text_input("Keterangan / materi", placeholder="contoh: Pengganti pertemuan sakit", key="kb_custom_inhal_notes")
+                kb_actual_day = database.get_indonesian_day_name(kb_repl_date)
+                if kb_actual_day != inhal_search["hari_tujuan"]:
+                    st.warning(
+                        f"⚠️ Tanggal **{kb_repl_date.strftime('%d/%m/%Y')}** adalah hari **{kb_actual_day}**, "
+                        f"sedangkan hari tujuan yang dipilih adalah **{inhal_search['hari_tujuan']}**."
+                    )
                 if st.button("Simpan Jadwal Pengganti Baru", key="btn_kb_save_custom_inhal", type="primary"):
                     if not kb_room or not kb_tutor:
                         st.warning("Pastikan Ruang dan Tutor yang sesuai program tersedia.")

@@ -405,6 +405,30 @@ def _validate_schedule_day(day):
     return mapping[clean]
 
 
+def get_indonesian_day_name(val):
+    """Mengembalikan nama hari bahasa Indonesia ('Senin'..'Minggu') dari objek date/datetime/string."""
+    dt = _parse_date_only(val)
+    if not dt:
+        return ""
+    return HARI_ID.get(dt.weekday(), "")
+
+
+def next_weekday_date(ref_date=None, target_day_name=None, min_offset_days=1):
+    """Mengembalikan tanggal kerja (Senin–Jumat) terdekat >= ref_date + min_offset_days (opsional sesuai target_day_name)."""
+    base = _parse_date_only(ref_date) or datetime.now(timezone(timedelta(hours=7))).date()
+    cand = base + timedelta(days=int(min_offset_days or 0))
+    if target_day_name:
+        clean = str(target_day_name).strip().lower()
+        target_wd = next((k for k, v in HARI_ID.items() if v.lower() == clean), None)
+        if target_wd is not None:
+            while cand.weekday() != target_wd:
+                cand += timedelta(days=1)
+            return cand
+    while cand.weekday() >= 5:
+        cand += timedelta(days=1)
+    return cand
+
+
 def _fetch_schedules(room_id=None):
     """Helper terpadu mengambil jadwal kelas (semua ruang atau per room_id) dari Neon PostgreSQL."""
     conn = create_new_connection()
@@ -1773,8 +1797,8 @@ def _check_inhal_conflict(cur, replacement_day, start_time, end_time, room_id=No
 def add_inhal_schedule(
     student_id,
     program_id=None,
-    absent_day="Senin",
-    replacement_day="Selasa",
+    absent_day=None,
+    replacement_day=None,
     start_time="15:00",
     end_time="16:30",
     room_id=None,
@@ -1790,15 +1814,48 @@ def add_inhal_schedule(
     if not student_id:
         raise ValueError("Siswa wajib dipilih.")
 
-    valid_absent_day = _validate_schedule_day(absent_day)
-    valid_repl_day = _validate_schedule_day(replacement_day)
+    abs_dt = _parse_date_only(absent_date)
+    rep_dt = _parse_date_only(replacement_date)
+
+    if abs_dt is not None:
+        actual_abs_day = get_indonesian_day_name(abs_dt)
+        if actual_abs_day not in ALLOWED_SCHEDULE_DAYS:
+            raise ValueError(
+                f"Tanggal berhalangan ({abs_dt.strftime('%d/%m/%Y')}) jatuh pada hari {actual_abs_day}. "
+                "Jadwal bimbel hanya berlangsung pada hari Senin s/d Jumat."
+            )
+        if absent_day is not None and str(absent_day).strip():
+            parsed_abs_day = _validate_schedule_day(absent_day)
+            if parsed_abs_day != actual_abs_day:
+                raise ValueError(
+                    f"Tanggal berhalangan ({abs_dt.strftime('%d/%m/%Y')}) adalah hari {actual_abs_day}, bukan {parsed_abs_day}."
+                )
+        valid_absent_day = actual_abs_day
+    else:
+        valid_absent_day = _validate_schedule_day(absent_day or "Senin")
+
+    if rep_dt is not None:
+        actual_rep_day = get_indonesian_day_name(rep_dt)
+        if actual_rep_day not in ALLOWED_SCHEDULE_DAYS:
+            raise ValueError(
+                f"Tanggal pengganti ({rep_dt.strftime('%d/%m/%Y')}) jatuh pada hari {actual_rep_day}. "
+                "Jadwal pengganti hanya dapat dibuat pada hari Senin s/d Jumat."
+            )
+        if replacement_day is not None and str(replacement_day).strip():
+            parsed_rep_day = _validate_schedule_day(replacement_day)
+            if parsed_rep_day != actual_rep_day:
+                raise ValueError(
+                    f"Tanggal pengganti ({rep_dt.strftime('%d/%m/%Y')}) adalah hari {actual_rep_day}, bukan {parsed_rep_day}."
+                )
+        valid_repl_day = actual_rep_day
+    else:
+        valid_repl_day = _validate_schedule_day(replacement_day or "Selasa")
+
     start_clean = _normalize_time_hhmm(start_time)
     end_clean = _normalize_time_hhmm(end_time)
     if start_clean >= end_clean:
         raise ValueError("Jam selesai harus lebih akhir dari jam mulai.")
 
-    abs_dt = _parse_date_only(absent_date)
-    rep_dt = _parse_date_only(replacement_date)
     clean_mode = "Gabung Kelompok" if str(mode or "").strip().lower() == "gabung kelompok" else "Jadwal Baru"
     clean_reason = str(reason or "Berhalangan").strip() or "Berhalangan"
     clean_notes = str(notes or "").strip()
