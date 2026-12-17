@@ -5,15 +5,38 @@ import os
 import textwrap
 import streamlit as st
 import streamlit.components.v1 as components
-import database 
+import database
+import report_utils
 
 # Pastikan modul database ikut ter-reload saat file database.py berubah (anti-cache di Streamlit Cloud)
 _db_file = getattr(database, "__file__", None)
 if _db_file and os.path.exists(_db_file):
     _db_mtime = os.path.getmtime(_db_file)
-    if st.session_state.get("_db_mtime") != _db_mtime or not hasattr(database, "get_tutors") or not hasattr(database, "get_students") or not hasattr(database, "get_billing_summary") or not hasattr(database, "publish_bills_for_period") or not hasattr(database, "get_dashboard_schedules") or not hasattr(database, "inject_dashboard_siswa_kpi_html") or not hasattr(database, "get_dashboard_billing_stats") or not hasattr(database, "strip_dashboard_kpi_row") or not hasattr(database, "set_program_price") or not hasattr(database, "get_default_due_date") or not hasattr(database, "inject_dashboard_spp_monitoring_html"):
+    if (
+        st.session_state.get("_db_mtime") != _db_mtime
+        or not hasattr(database, "get_tutors")
+        or not hasattr(database, "get_students")
+        or not hasattr(database, "get_billing_summary")
+        or not hasattr(database, "publish_bills_for_period")
+        or not hasattr(database, "get_dashboard_schedules")
+        or not hasattr(database, "inject_dashboard_siswa_kpi_html")
+        or not hasattr(database, "get_dashboard_billing_stats")
+        or not hasattr(database, "strip_dashboard_kpi_row")
+        or not hasattr(database, "set_program_price")
+        or not hasattr(database, "get_default_due_date")
+        or not hasattr(database, "inject_dashboard_spp_monitoring_html")
+        or not hasattr(database, "get_inhal_schedules")
+        or not hasattr(database, "add_inhal_schedule")
+    ):
         importlib.reload(database)
         st.session_state["_db_mtime"] = _db_mtime
+
+_rep_file = getattr(report_utils, "__file__", None)
+if _rep_file and os.path.exists(_rep_file):
+    _rep_mtime = os.path.getmtime(_rep_file)
+    if st.session_state.get("_rep_mtime") != _rep_mtime or not hasattr(report_utils, "export_bills_excel"):
+        importlib.reload(report_utils)
+        st.session_state["_rep_mtime"] = _rep_mtime
 
 # =============================================================================
 # 1. KONFIGURASI HALAMAN STREAMLIT
@@ -1369,6 +1392,7 @@ USER_ACCOUNTS = {
             "Jadwal",
             "Tagihan",
             "Pembayaran",
+            "Laporan",
         ],
         "default_menu": "Dashboard",
     },
@@ -1377,7 +1401,7 @@ USER_ACCOUNTS = {
         "role": "pemilik",
         "display_name": "Pemilik (Owner)",
         "badge": "Pemilik",
-        "allowed_menus": ["Dashboard"],
+        "allowed_menus": ["Dashboard", "Laporan"],
         "default_menu": "Dashboard",
     },
     "tutor": {
@@ -1644,7 +1668,7 @@ Silakan masukkan username dan kata sandi pengelola untuk melanjutkan.
 </div>
 <div style="display: flex; justify-content: space-between; align-items: center;">
 <div><span style="background:#fef3c7; color:#92400e; padding: 2px 8px; border-radius: 6px; font-weight: 700; font-size: 11px;">Pemilik</span> <code style="margin-left: 4px; font-size: 12px; color: #dc2626;">owner</code> / <code style="font-size: 12px; color: #dc2626;">owner123</code></div>
-<span style="color: #64748b; font-size: 11.5px;">Hanya Dashboard</span>
+<span style="color: #64748b; font-size: 11.5px;">Dashboard &amp; Laporan</span>
 </div>
 <div style="display: flex; justify-content: space-between; align-items: center;">
 <div><span style="background:#dcfce7; color:#166534; padding: 2px 8px; border-radius: 6px; font-weight: 700; font-size: 11px;">Tutor</span> <code style="margin-left: 4px; font-size: 12px; color: #dc2626;">tutor</code> / <code style="font-size: 12px; color: #dc2626;">tutor123</code></div>
@@ -1902,15 +1926,33 @@ elif menu == "Tutor":
 
     aktif_count = sum(1 for t in tutors if str(t.get('status', 'Aktif')).strip().lower() == 'aktif')
 
-    # TOP HEADER
-    st.markdown(f"""
-        <div class="top-header">
-            <div>
-                <h1 class="page-title">Data Tutor</h1>
-                <p class="page-subtitle">{aktif_count} tutor aktif</p>
+    # TOP HEADER + EXPORT EXCEL
+    tutor_scheds_export = []
+    try:
+        tutor_scheds_export = database.get_all_schedules()
+    except Exception:
+        tutor_scheds_export = []
+
+    th_col1, th_col2 = st.columns([3.5, 1.3])
+    with th_col1:
+        st.markdown(f"""
+            <div class="top-header" style="margin-bottom: 6px;">
+                <div>
+                    <h1 class="page-title">Data Tutor</h1>
+                    <p class="page-subtitle">{aktif_count} tutor aktif</p>
+                </div>
             </div>
-        </div>
-    """, unsafe_allow_html=True)
+        """, unsafe_allow_html=True)
+    with th_col2:
+        st.markdown('<div style="height: 14px;"></div>', unsafe_allow_html=True)
+        st.download_button(
+            "📥 Export Excel (.xlsx)",
+            data=report_utils.export_tutors_excel(tutors, schedules=tutor_scheds_export),
+            file_name=f"Laporan_Tutor_Optimatika_{datetime.now(timezone(timedelta(hours=7))).strftime('%Y%m%d')}.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            use_container_width=True,
+            key="dl_tutor_xlsx",
+        )
 
     # Ambil daftar program langsung dari tabel programs (program.name)
     programs_for_tutor = []
@@ -2383,290 +2425,615 @@ elif menu == "Ruang Belajar":
 # 3D. KONTEN UTAMA: HALAMAN JADWAL BELAJAR (TERHUBUNG KE RUANG & TUTOR DI NEON)
 # =============================================================================
 elif menu == "Jadwal":
-    # TOP HEADER
-    st.markdown("""
-        <div class="top-header">
-            <div>
-                <h1 class="page-title">Jadwal Belajar</h1>
-                <p class="page-subtitle">Sebelum disimpan, sistem memeriksa bentrok ruang dan tutor pada hari yang sama.</p>
-            </div>
-        </div>
-    """, unsafe_allow_html=True)
-
     try:
         program_opts = database.get_programs()
         tutor_opts = database.get_tutors()
         room_opts = database.get_rooms()
         all_schedules = database.get_all_schedules()
+        inhal_list = database.get_inhal_schedules()
+        student_opts_jadwal = database.get_students()
+        study_groups_jadwal = database.get_study_groups()
     except Exception as e:
-        program_opts, tutor_opts, room_opts, all_schedules = [], [], [], []
-        st.error(f"Gagal memuat data Program/Tutor/Ruang dari Neon: {e}")
+        program_opts, tutor_opts, room_opts, all_schedules, inhal_list, student_opts_jadwal, study_groups_jadwal = [], [], [], [], [], [], []
+        st.error(f"Gagal memuat data Jadwal dari Neon: {e}")
 
-    # CARD 1: FORM TAMBAH / FORM EDIT JADWAL
-    editing_sched_id = st.session_state.get("editing_schedule_id")
-    editing_sched = next((s for s in all_schedules if s["schedule_id"] == editing_sched_id), None) if editing_sched_id else None
+    # TOP HEADER + QUICK EXPORT
+    jh_col1, jh_col2 = st.columns([3.5, 1.3])
+    with jh_col1:
+        st.markdown("""
+            <div class="top-header" style="margin-bottom: 6px;">
+                <div>
+                    <h1 class="page-title">Jadwal Belajar &amp; Jadwal Pengganti</h1>
+                    <p class="page-subtitle">Kelola jadwal kelas reguler dan buat jadwal pengganti (inhal) untuk siswa yang berhalangan hadir dengan validasi anti-bentrok.</p>
+                </div>
+            </div>
+        """, unsafe_allow_html=True)
+    with jh_col2:
+        st.markdown('<div style="height: 14px;"></div>', unsafe_allow_html=True)
+        st.download_button(
+            "📥 Export Jadwal (.xlsx)",
+            data=report_utils.export_schedules_excel(all_schedules, inhal_schedules=inhal_list, subtitle="Jadwal Reguler & Pengganti"),
+            file_name=f"Laporan_Jadwal_Optimatika_{datetime.now(timezone(timedelta(hours=7))).strftime('%Y%m%d')}.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            use_container_width=True,
+            key="dl_jadwal_top_xlsx",
+        )
 
-    if editing_sched:
-        # MODE EDIT JADWAL
-        with st.container(border=True):
-            st.markdown('<div class="form-card-marker"></div>', unsafe_allow_html=True)
-            st.markdown(
-                f'<div class="card-heading">Edit jadwal: <span style="color: var(--primary-blue);">{html.escape(str(editing_sched.get("day")))} ({html.escape(str(editing_sched.get("program_name") or editing_sched.get("group_name") or "-"))})</span></div>',
-                unsafe_allow_html=True
-            )
-            c1, c2, c3, c4, c5 = st.columns(5)
-            with c1:
-                prog_ids = [p["id"] for p in program_opts]
-                cur_prog_id = editing_sched.get("program_id")
-                p_idx = prog_ids.index(cur_prog_id) if cur_prog_id in prog_ids else 0
-                edit_sel_prog = st.selectbox(
-                    "Kelompok / Program",
-                    program_opts,
-                    index=p_idx if program_opts else 0,
-                    key="edit_sched_prog",
-                    format_func=lambda p: f"{p['name']} ({p['level']})",
-                ) if program_opts else None
-            with c2:
-                matched_tutors = (
-                    [t for t in tutor_opts if database.tutor_matches_program(t.get("specialty"), edit_sel_prog["name"])]
-                    if edit_sel_prog else tutor_opts
+    tab_reguler, tab_pengganti = st.tabs([
+        f"📅 Jadwal Reguler ({len(all_schedules)})",
+        f"🔄 Jadwal Pengganti / Siswa Berhalangan ({sum(1 for x in inhal_list if x.get('status') == 'Terjadwal')} Aktif)",
+    ])
+
+    with tab_reguler:
+        # CARD 1: FORM TAMBAH / FORM EDIT JADWAL
+        editing_sched_id = st.session_state.get("editing_schedule_id")
+        editing_sched = next((s for s in all_schedules if s["schedule_id"] == editing_sched_id), None) if editing_sched_id else None
+
+        if editing_sched:
+            # MODE EDIT JADWAL
+            with st.container(border=True):
+                st.markdown('<div class="form-card-marker"></div>', unsafe_allow_html=True)
+                st.markdown(
+                    f'<div class="card-heading">Edit jadwal: <span style="color: var(--primary-blue);">{html.escape(str(editing_sched.get("day")))} ({html.escape(str(editing_sched.get("program_name") or editing_sched.get("group_name") or "-"))})</span></div>',
+                    unsafe_allow_html=True
                 )
-                if matched_tutors:
-                    tutor_ids = [t["id"] for t in matched_tutors]
-                    cur_tutor_id = editing_sched.get("tutor_id")
-                    t_idx = tutor_ids.index(cur_tutor_id) if cur_tutor_id in tutor_ids else 0
-                    edit_sel_tutor = st.selectbox(
-                        "Tutor",
-                        matched_tutors,
-                        index=t_idx,
-                        key="edit_sched_tutor",
-                        format_func=lambda t: t["name"],
-                    )
-                else:
-                    edit_sel_tutor = None
-                    prog_lbl = edit_sel_prog["name"] if edit_sel_prog else "program ini"
-                    st.text_input("Tutor", value=f"Belum ada tutor {prog_lbl}", disabled=True, key="edit_sched_no_tutor")
-            with c3:
-                room_ids = [r["id"] for r in room_opts]
-                cur_room_id = editing_sched.get("room_id")
-                r_idx = room_ids.index(cur_room_id) if cur_room_id in room_ids else 0
-                edit_sel_room = st.selectbox(
-                    "Ruang",
-                    room_opts,
-                    index=r_idx if room_opts else 0,
-                    key="edit_sched_room",
-                    format_func=lambda r: r["name"],
-                ) if room_opts else None
-            with c4:
-                days_list = list(database.ALLOWED_SCHEDULE_DAYS)
-                cur_day = str(editing_sched.get("day") or "Senin")
-                d_idx = days_list.index(cur_day) if cur_day in days_list else 0
-                edit_sel_hari = st.selectbox("Hari", days_list, index=d_idx, key="edit_sched_day")
-            with c5:
-                edit_jam_mulai = st.text_input("Mulai", value=str(editing_sched.get("start_time") or "15:00"), key="edit_sched_start")
-
-            s1, s2, _ = st.columns([1.5, 1.5, 4])
-            with s1:
-                edit_jam_selesai = st.text_input("Selesai", value=str(editing_sched.get("end_time") or "16:30"), key="edit_sched_end")
-            with s2:
-                st.markdown('<div style="height: 28px;"></div>', unsafe_allow_html=True)
-                btn_simpan_edit_jadwal = st.button("Simpan", key="btn_save_edit_sched", type="primary", use_container_width=True)
-
-            c_batal, _ = st.columns([1.5, 8.5])
-            with c_batal:
-                btn_batal_edit_jadwal = st.button("Batal", key="btn_cancel_edit_sched", use_container_width=True)
-
-            if btn_simpan_edit_jadwal:
-                if not edit_sel_prog or not edit_sel_tutor or not edit_sel_room:
-                    st.warning("Pastikan Program, Tutor yang sesuai bidangnya, dan Ruang Belajar sudah dipilih.")
-                else:
-                    try:
-                        database.update_schedule(
-                            editing_sched["schedule_id"],
-                            edit_sel_room["id"],
-                            edit_sel_tutor["id"],
-                            edit_sel_prog["id"],
-                            edit_sel_hari,
-                            edit_jam_mulai.strip() or "15:00",
-                            edit_jam_selesai.strip() or "16:30",
-                        )
-                        try:
-                            database.sync_jadwal_ke_html()
-                        except Exception:
-                            pass
-                        st.session_state["editing_schedule_id"] = None
-                        st.toast(
-                            f"✓ Jadwal {edit_sel_prog['name']} di {edit_sel_room['name']} ({edit_sel_hari}, {edit_jam_mulai.strip()}–{edit_jam_selesai.strip()}) diperbarui!",
-                            icon="🎉",
-                        )
-                        st.rerun()
-                    except ValueError as ve:
-                        st.warning(f"⚠️ {ve}")
-                    except Exception as e:
-                        st.error(f"Gagal memperbarui jadwal: {e}")
-
-            if btn_batal_edit_jadwal:
-                st.session_state["editing_schedule_id"] = None
-                st.rerun()
-    else:
-        # MODE TAMBAH JADWAL (PERSIS PUBLIC/JADWAL.HTML)
-        with st.container(border=True):
-            st.markdown('<div class="form-card-marker"></div>', unsafe_allow_html=True)
-            st.markdown('<div class="card-heading">Tambah jadwal</div>', unsafe_allow_html=True)
-            c1, c2, c3, c4, c5 = st.columns(5)
-            with c1:
-                if program_opts:
-                    sel_prog = st.selectbox(
-                        "Kelompok",
+                c1, c2, c3, c4, c5 = st.columns(5)
+                with c1:
+                    prog_ids = [p["id"] for p in program_opts]
+                    cur_prog_id = editing_sched.get("program_id")
+                    p_idx = prog_ids.index(cur_prog_id) if cur_prog_id in prog_ids else 0
+                    edit_sel_prog = st.selectbox(
+                        "Kelompok / Program",
                         program_opts,
-                        key="add_sched_prog",
+                        index=p_idx if program_opts else 0,
+                        key="edit_sched_prog",
                         format_func=lambda p: f"{p['name']} ({p['level']})",
+                    ) if program_opts else None
+                with c2:
+                    matched_tutors = (
+                        [t for t in tutor_opts if database.tutor_matches_program(t.get("specialty"), edit_sel_prog["name"])]
+                        if edit_sel_prog else tutor_opts
                     )
-                else:
-                    sel_prog = None
-                    st.text_input("Kelompok", value="Belum ada program", disabled=True, key="add_sched_no_prog")
-            with c2:
-                matched_tutors = (
-                    [t for t in tutor_opts if database.tutor_matches_program(t.get("specialty"), sel_prog["name"])]
-                    if sel_prog else tutor_opts
-                )
-                if matched_tutors:
-                    sel_tutor = st.selectbox(
-                        "Tutor",
-                        matched_tutors,
-                        key="add_sched_tutor",
-                        format_func=lambda t: t["name"],
-                    )
-                else:
-                    sel_tutor = None
-                    prog_lbl = sel_prog["name"] if sel_prog else "program ini"
-                    st.text_input("Tutor", value=f"Belum ada tutor {prog_lbl}", disabled=True, key="add_sched_no_tutor")
-            with c3:
-                if room_opts:
-                    sel_room = st.selectbox(
+                    if matched_tutors:
+                        tutor_ids = [t["id"] for t in matched_tutors]
+                        cur_tutor_id = editing_sched.get("tutor_id")
+                        t_idx = tutor_ids.index(cur_tutor_id) if cur_tutor_id in tutor_ids else 0
+                        edit_sel_tutor = st.selectbox(
+                            "Tutor",
+                            matched_tutors,
+                            index=t_idx,
+                            key="edit_sched_tutor",
+                            format_func=lambda t: t["name"],
+                        )
+                    else:
+                        edit_sel_tutor = None
+                        prog_lbl = edit_sel_prog["name"] if edit_sel_prog else "program ini"
+                        st.text_input("Tutor", value=f"Belum ada tutor {prog_lbl}", disabled=True, key="edit_sched_no_tutor")
+                with c3:
+                    room_ids = [r["id"] for r in room_opts]
+                    cur_room_id = editing_sched.get("room_id")
+                    r_idx = room_ids.index(cur_room_id) if cur_room_id in room_ids else 0
+                    edit_sel_room = st.selectbox(
                         "Ruang",
                         room_opts,
-                        key="add_sched_room",
+                        index=r_idx if room_opts else 0,
+                        key="edit_sched_room",
                         format_func=lambda r: r["name"],
-                    )
-                else:
-                    sel_room = None
-                    st.text_input("Ruang", value="Belum ada ruang", disabled=True, key="add_sched_no_room")
-            with c4:
-                sel_hari = st.selectbox(
-                    "Hari",
-                    list(database.ALLOWED_SCHEDULE_DAYS),
-                    key="add_sched_day",
-                )
-            with c5:
-                jam_mulai = st.text_input("Mulai", value="15:00", placeholder="15:00", key="add_sched_start")
+                    ) if room_opts else None
+                with c4:
+                    days_list = list(database.ALLOWED_SCHEDULE_DAYS)
+                    cur_day = str(editing_sched.get("day") or "Senin")
+                    d_idx = days_list.index(cur_day) if cur_day in days_list else 0
+                    edit_sel_hari = st.selectbox("Hari", days_list, index=d_idx, key="edit_sched_day")
+                with c5:
+                    edit_jam_mulai = st.text_input("Mulai", value=str(editing_sched.get("start_time") or "15:00"), key="edit_sched_start")
 
-            s1, _ = st.columns([1, 4])
-            with s1:
-                jam_selesai = st.text_input("Selesai", value="16:30", placeholder="16:30", key="add_sched_end")
+                s1, s2, _ = st.columns([1.5, 1.5, 4])
+                with s1:
+                    edit_jam_selesai = st.text_input("Selesai", value=str(editing_sched.get("end_time") or "16:30"), key="edit_sched_end")
+                with s2:
+                    st.markdown('<div style="height: 28px;"></div>', unsafe_allow_html=True)
+                    btn_simpan_edit_jadwal = st.button("Simpan", key="btn_save_edit_sched", type="primary", use_container_width=True)
 
-            btn_simpan_jadwal = st.button("Periksa dan simpan", key="btn_save_add_sched", type="primary")
+                c_batal, _ = st.columns([1.5, 8.5])
+                with c_batal:
+                    btn_batal_edit_jadwal = st.button("Batal", key="btn_cancel_edit_sched", use_container_width=True)
 
-            if btn_simpan_jadwal:
-                if not sel_prog or not sel_tutor or not sel_room:
-                    st.warning("Pastikan Program, Tutor yang sesuai bidangnya, dan Ruang Belajar sudah tersedia di Neon.")
-                else:
-                    try:
-                        database.add_schedule(
-                            sel_room["id"],
-                            sel_tutor["id"],
-                            sel_prog["id"],
-                            sel_hari,
-                            jam_mulai.strip() or "15:00",
-                            jam_selesai.strip() or "16:30",
-                        )
+                if btn_simpan_edit_jadwal:
+                    if not edit_sel_prog or not edit_sel_tutor or not edit_sel_room:
+                        st.warning("Pastikan Program, Tutor yang sesuai bidangnya, dan Ruang Belajar sudah dipilih.")
+                    else:
                         try:
-                            database.sync_jadwal_ke_html()
-                        except Exception:
-                            pass
-                        st.toast(
-                            f"✓ Jadwal {sel_prog['name']} di {sel_room['name']} ({sel_hari}, {jam_mulai.strip()}–{jam_selesai.strip()}) tersimpan!",
-                            icon="🎉",
-                        )
-                        st.rerun()
-                    except ValueError as ve:
-                        st.warning(f"⚠️ {ve}")
-                    except Exception as e:
-                        st.error(f"Gagal menyimpan jadwal: {e}")
-
-    # CARD 2: TABEL DATA JADWAL (PERSIS PUBLIC/JADWAL.HTML)
-    with st.container(border=True):
-        st.markdown('<div class="table-card-marker"></div>', unsafe_allow_html=True)
-
-        th1, th2, th3, th4, th5, th6 = st.columns([1.3, 1.7, 2.3, 1.9, 1.1, 1.7])
-        with th1:
-            st.markdown('<div class="table-th table-header-marker">HARI</div>', unsafe_allow_html=True)
-        with th2:
-            st.markdown('<div class="table-th">WAKTU</div>', unsafe_allow_html=True)
-        with th3:
-            st.markdown('<div class="table-th">KELOMPOK</div>', unsafe_allow_html=True)
-        with th4:
-            st.markdown('<div class="table-th">TUTOR</div>', unsafe_allow_html=True)
-        with th5:
-            st.markdown('<div class="table-th">RUANG</div>', unsafe_allow_html=True)
-        with th6:
-            st.markdown('<div class="table-th table-th-center" style="text-align: center; width: 100%; display: block;">AKSI</div>', unsafe_allow_html=True)
-
-        if not all_schedules:
-            st.markdown(
-                "<p style='text-align: center; color: #64748b; padding: 28px 20px; margin: 0;'>"
-                "Belum ada data jadwal belajar di database Neon.</p>",
-                unsafe_allow_html=True,
-            )
-        else:
-            for s in all_schedules:
-                r1, r2, r3, r4, r5, r6 = st.columns([1.3, 1.7, 2.3, 1.9, 1.1, 1.7])
-                with r1:
-                    st.markdown(
-                        f'<div class="program-name-cell">{html.escape(str(s["day"]))}</div>',
-                        unsafe_allow_html=True,
-                    )
-                with r2:
-                    st.markdown(
-                        f'<div class="table-text-cell">{html.escape(str(s["start_time"]))}–{html.escape(str(s["end_time"]))}</div>',
-                        unsafe_allow_html=True,
-                    )
-                with r3:
-                    kelompok_txt = str(s.get("program_name") or s.get("group_name") or "-")
-                    st.markdown(
-                        f'<div class="table-text-cell">{html.escape(kelompok_txt)}</div>',
-                        unsafe_allow_html=True,
-                    )
-                with r4:
-                    st.markdown(
-                        f'<div class="table-text-cell">{html.escape(str(s["tutor_name"]))}</div>',
-                        unsafe_allow_html=True,
-                    )
-                with r5:
-                    st.markdown(
-                        f'<div class="table-text-cell">{html.escape(str(s["room_name"]))}</div>',
-                        unsafe_allow_html=True,
-                    )
-                with r6:
-                    btn_c1, btn_c2 = st.columns(2)
-                    with btn_c1:
-                        if st.button("Edit", key=f"btn_edit_jadwal_{s['schedule_id']}"):
-                            st.session_state["editing_schedule_id"] = s["schedule_id"]
-                            st.rerun()
-                    with btn_c2:
-                        if st.button("Hapus", key=f"btn_del_jadwal_{s['schedule_id']}", type="secondary"):
+                            database.update_schedule(
+                                editing_sched["schedule_id"],
+                                edit_sel_room["id"],
+                                edit_sel_tutor["id"],
+                                edit_sel_prog["id"],
+                                edit_sel_hari,
+                                edit_jam_mulai.strip() or "15:00",
+                                edit_jam_selesai.strip() or "16:30",
+                            )
                             try:
-                                database.delete_schedule(s["schedule_id"])
-                                try:
-                                    database.sync_jadwal_ke_html()
-                                except Exception:
-                                    pass
-                                if st.session_state.get("editing_schedule_id") == s["schedule_id"]:
-                                    st.session_state["editing_schedule_id"] = None
-                                st.toast("✓ Jadwal berhasil dihapus dari Neon!", icon="🗑️")
+                                database.sync_jadwal_ke_html()
+                            except Exception:
+                                pass
+                            st.session_state["editing_schedule_id"] = None
+                            st.toast(
+                                f"✓ Jadwal {edit_sel_prog['name']} di {edit_sel_room['name']} ({edit_sel_hari}, {edit_jam_mulai.strip()}–{edit_jam_selesai.strip()}) diperbarui!",
+                                icon="🎉",
+                            )
+                            st.rerun()
+                        except ValueError as ve:
+                            st.warning(f"⚠️ {ve}")
+                        except Exception as e:
+                            st.error(f"Gagal memperbarui jadwal: {e}")
+
+                if btn_batal_edit_jadwal:
+                    st.session_state["editing_schedule_id"] = None
+                    st.rerun()
+        else:
+            # MODE TAMBAH JADWAL (PERSIS PUBLIC/JADWAL.HTML)
+            with st.container(border=True):
+                st.markdown('<div class="form-card-marker"></div>', unsafe_allow_html=True)
+                st.markdown('<div class="card-heading">Tambah jadwal reguler</div>', unsafe_allow_html=True)
+                c1, c2, c3, c4, c5 = st.columns(5)
+                with c1:
+                    if program_opts:
+                        sel_prog = st.selectbox(
+                            "Kelompok",
+                            program_opts,
+                            key="add_sched_prog",
+                            format_func=lambda p: f"{p['name']} ({p['level']})",
+                        )
+                    else:
+                        sel_prog = None
+                        st.text_input("Kelompok", value="Belum ada program", disabled=True, key="add_sched_no_prog")
+                with c2:
+                    matched_tutors = (
+                        [t for t in tutor_opts if database.tutor_matches_program(t.get("specialty"), sel_prog["name"])]
+                        if sel_prog else tutor_opts
+                    )
+                    if matched_tutors:
+                        sel_tutor = st.selectbox(
+                            "Tutor",
+                            matched_tutors,
+                            key="add_sched_tutor",
+                            format_func=lambda t: t["name"],
+                        )
+                    else:
+                        sel_tutor = None
+                        prog_lbl = sel_prog["name"] if sel_prog else "program ini"
+                        st.text_input("Tutor", value=f"Belum ada tutor {prog_lbl}", disabled=True, key="add_sched_no_tutor")
+                with c3:
+                    if room_opts:
+                        sel_room = st.selectbox(
+                            "Ruang",
+                            room_opts,
+                            key="add_sched_room",
+                            format_func=lambda r: r["name"],
+                        )
+                    else:
+                        sel_room = None
+                        st.text_input("Ruang", value="Belum ada ruang", disabled=True, key="add_sched_no_room")
+                with c4:
+                    sel_hari = st.selectbox(
+                        "Hari",
+                        list(database.ALLOWED_SCHEDULE_DAYS),
+                        key="add_sched_day",
+                    )
+                with c5:
+                    jam_mulai = st.text_input("Mulai", value="15:00", placeholder="15:00", key="add_sched_start")
+
+                s1, _ = st.columns([1, 4])
+                with s1:
+                    jam_selesai = st.text_input("Selesai", value="16:30", placeholder="16:30", key="add_sched_end")
+
+                btn_simpan_jadwal = st.button("Periksa dan simpan", key="btn_save_add_sched", type="primary")
+
+                if btn_simpan_jadwal:
+                    if not sel_prog or not sel_tutor or not sel_room:
+                        st.warning("Pastikan Program, Tutor yang sesuai bidangnya, dan Ruang Belajar sudah tersedia di Neon.")
+                    else:
+                        try:
+                            database.add_schedule(
+                                sel_room["id"],
+                                sel_tutor["id"],
+                                sel_prog["id"],
+                                sel_hari,
+                                jam_mulai.strip() or "15:00",
+                                jam_selesai.strip() or "16:30",
+                            )
+                            try:
+                                database.sync_jadwal_ke_html()
+                            except Exception:
+                                pass
+                            st.toast(
+                                f"✓ Jadwal {sel_prog['name']} di {sel_room['name']} ({sel_hari}, {jam_mulai.strip()}–{jam_selesai.strip()}) tersimpan!",
+                                icon="🎉",
+                            )
+                            st.rerun()
+                        except ValueError as ve:
+                            st.warning(f"⚠️ {ve}")
+                        except Exception as e:
+                            st.error(f"Gagal menyimpan jadwal: {e}")
+
+        # CARD 2: TABEL DATA JADWAL (PERSIS PUBLIC/JADWAL.HTML)
+        with st.container(border=True):
+            st.markdown('<div class="table-card-marker"></div>', unsafe_allow_html=True)
+
+            th1, th2, th3, th4, th5, th6 = st.columns([1.3, 1.7, 2.3, 1.9, 1.1, 1.7])
+            with th1:
+                st.markdown('<div class="table-th table-header-marker">HARI</div>', unsafe_allow_html=True)
+            with th2:
+                st.markdown('<div class="table-th">WAKTU</div>', unsafe_allow_html=True)
+            with th3:
+                st.markdown('<div class="table-th">KELOMPOK</div>', unsafe_allow_html=True)
+            with th4:
+                st.markdown('<div class="table-th">TUTOR</div>', unsafe_allow_html=True)
+            with th5:
+                st.markdown('<div class="table-th">RUANG</div>', unsafe_allow_html=True)
+            with th6:
+                st.markdown('<div class="table-th table-th-center" style="text-align: center; width: 100%; display: block;">AKSI</div>', unsafe_allow_html=True)
+
+            if not all_schedules:
+                st.markdown(
+                    "<p style='text-align: center; color: #64748b; padding: 28px 20px; margin: 0;'>"
+                    "Belum ada data jadwal belajar di database Neon.</p>",
+                    unsafe_allow_html=True,
+                )
+            else:
+                for s in all_schedules:
+                    r1, r2, r3, r4, r5, r6 = st.columns([1.3, 1.7, 2.3, 1.9, 1.1, 1.7])
+                    with r1:
+                        st.markdown(
+                            f'<div class="program-name-cell">{html.escape(str(s["day"]))}</div>',
+                            unsafe_allow_html=True,
+                        )
+                    with r2:
+                        st.markdown(
+                            f'<div class="table-text-cell">{html.escape(str(s["start_time"]))}–{html.escape(str(s["end_time"]))}</div>',
+                            unsafe_allow_html=True,
+                        )
+                    with r3:
+                        kelompok_txt = str(s.get("program_name") or s.get("group_name") or "-")
+                        st.markdown(
+                            f'<div class="table-text-cell">{html.escape(kelompok_txt)}</div>',
+                            unsafe_allow_html=True,
+                        )
+                    with r4:
+                        st.markdown(
+                            f'<div class="table-text-cell">{html.escape(str(s["tutor_name"]))}</div>',
+                            unsafe_allow_html=True,
+                        )
+                    with r5:
+                        st.markdown(
+                            f'<div class="table-text-cell">{html.escape(str(s["room_name"]))}</div>',
+                            unsafe_allow_html=True,
+                        )
+                    with r6:
+                        btn_c1, btn_c2 = st.columns(2)
+                        with btn_c1:
+                            if st.button("Edit", key=f"btn_edit_jadwal_{s['schedule_id']}"):
+                                st.session_state["editing_schedule_id"] = s["schedule_id"]
                                 st.rerun()
+                        with btn_c2:
+                            if st.button("Hapus", key=f"btn_del_jadwal_{s['schedule_id']}", type="secondary"):
+                                try:
+                                    database.delete_schedule(s["schedule_id"])
+                                    try:
+                                        database.sync_jadwal_ke_html()
+                                    except Exception:
+                                        pass
+                                    if st.session_state.get("editing_schedule_id") == s["schedule_id"]:
+                                        st.session_state["editing_schedule_id"] = None
+                                    st.toast("✓ Jadwal berhasil dihapus dari Neon!", icon="🗑️")
+                                    st.rerun()
+                                except Exception as e:
+                                    st.error(f"Gagal menghapus jadwal: {e}")
+
+    with tab_pengganti:
+        # CARD 1: FORM BUAT JADWAL PENGGANTI (SISWA BERHALANGAN / INHAL)
+        with st.container(border=True):
+            st.markdown('<div class="form-card-marker"></div>', unsafe_allow_html=True)
+            st.markdown("""
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; flex-wrap: wrap; gap: 8px;">
+                    <div class="card-heading" style="margin-bottom: 0;">🔄 Buat Jadwal Baru untuk Siswa Berhalangan (Inhal)</div>
+                    <span style="background-color: #eff6ff; color: #1d4ed8; font-weight: 600; border: 1px solid #bfdbfe; padding: 4px 12px; border-radius: 20px; font-size: 12px;">
+                        🛡️ Tersimpan di Neon &amp; Anti-Bentrok
+                    </span>
+                </div>
+                <p style="font-size: 13px; color: #64748b; margin-bottom: 14px;">
+                    Pilih siswa yang berhalangan hadir, lalu tentukan apakah ingin <strong>membuat jadwal baru khusus</strong> (jam, ruang &amp; tutor tersendiri) atau <strong>menggabungkan ke kelompok belajar</strong> yang kuotanya masih tersedia.
+                </p>
+            """, unsafe_allow_html=True)
+
+            if not student_opts_jadwal or not program_opts:
+                st.warning("Pastikan data Siswa dan Program Belajar sudah tersedia di Neon terlebih dahulu.")
+            else:
+                ih_mode = st.radio(
+                    "Metode Penjadwalan Pengganti",
+                    ["Buat Jadwal Baru Khusus", "Gabung ke Kelompok yang Ada"],
+                    horizontal=True,
+                    key="jadwal_inhal_mode",
+                )
+
+                ic1, ic2, ic3, ic4 = st.columns([2.8, 2.5, 1.8, 2.2])
+                with ic1:
+                    ih_student = st.selectbox(
+                        "Siswa yang berhalangan",
+                        student_opts_jadwal,
+                        key="jadwal_inhal_student",
+                        format_func=lambda s: f"{s['name']} ({s.get('level') or '-'})",
+                    )
+                with ic2:
+                    prog_ids_ih = [p["id"] for p in program_opts]
+                    stu_prog_id = ih_student.get("program_id") if ih_student else None
+                    def_prog_idx = prog_ids_ih.index(stu_prog_id) if stu_prog_id in prog_ids_ih else 0
+                    ih_prog = st.selectbox(
+                        "Program / Materi yang terlewat",
+                        program_opts,
+                        index=def_prog_idx,
+                        key="jadwal_inhal_prog",
+                        format_func=lambda p: f"{p['name']} ({p['level']})",
+                    )
+                with ic3:
+                    ih_absent_day = st.selectbox(
+                        "Hari berhalangan",
+                        list(database.ALLOWED_SCHEDULE_DAYS),
+                        key="jadwal_inhal_abs_day",
+                    )
+                with ic4:
+                    ih_reason = st.selectbox(
+                        "Alasan berhalangan",
+                        ["Sakit", "Izin Sekolah", "Keperluan Keluarga", "Bentrok Ujian/Les Lain", "Lainnya"],
+                        key="jadwal_inhal_reason",
+                    )
+
+                today_wib_d = datetime.now(timezone(timedelta(hours=7))).date()
+                id1, id2, id3 = st.columns([2, 2, 4])
+                with id1:
+                    ih_absent_date = st.date_input("Tanggal berhalangan", value=today_wib_d, key="jadwal_inhal_abs_date")
+                with id2:
+                    ih_repl_date = st.date_input("Tanggal pengganti", value=today_wib_d + timedelta(days=1), key="jadwal_inhal_repl_date")
+                with id3:
+                    ih_notes = st.text_input("Catatan materi / keterangan (opsional)", placeholder="contoh: Ganti pertemuan Bab Aljabar", key="jadwal_inhal_notes")
+
+                if ih_mode == "Buat Jadwal Baru Khusus":
+                    nb1, nb2, nb3, nb4, nb5 = st.columns([1.8, 1.5, 1.5, 2.4, 2.6])
+                    with nb1:
+                        ih_repl_day = st.selectbox("Hari pengganti", list(database.ALLOWED_SCHEDULE_DAYS), index=1, key="jadwal_inhal_repl_day")
+                    with nb2:
+                        ih_start = st.text_input("Jam mulai", value="15:00", placeholder="15:00", key="jadwal_inhal_start")
+                    with nb3:
+                        ih_end = st.text_input("Jam selesai", value="16:30", placeholder="16:30", key="jadwal_inhal_end")
+                    with nb4:
+                        ih_room = st.selectbox(
+                            "Ruang belajar",
+                            room_opts,
+                            key="jadwal_inhal_room",
+                            format_func=lambda r: f"{r['name']} (kap. {r['capacity']})",
+                        ) if room_opts else None
+                        if not room_opts:
+                            st.text_input("Ruang belajar", value="Belum ada ruang", disabled=True, key="jadwal_inhal_no_room")
+                    with nb5:
+                        matched_ih_tutors = [
+                            t for t in tutor_opts
+                            if database.tutor_matches_program(t.get("specialty"), ih_prog["name"])
+                        ] if ih_prog else tutor_opts
+                        if matched_ih_tutors:
+                            ih_tutor = st.selectbox(
+                                "Tutor pengajar",
+                                matched_ih_tutors,
+                                key="jadwal_inhal_tutor",
+                                format_func=lambda t: t["name"],
+                            )
+                        else:
+                            ih_tutor = None
+                            st.text_input("Tutor pengajar", value=f"Belum ada tutor {ih_prog['name']}", disabled=True, key="jadwal_inhal_no_tutor")
+
+                    if st.button("Periksa Bentrok & Simpan Jadwal Pengganti", key="btn_save_inhal_new", type="primary"):
+                        if not ih_room or not ih_tutor:
+                            st.warning("Pastikan Ruang Belajar dan Tutor yang sesuai bidang program sudah tersedia.")
+                        else:
+                            try:
+                                database.add_inhal_schedule(
+                                    student_id=ih_student["id"],
+                                    program_id=ih_prog["id"],
+                                    absent_day=ih_absent_day,
+                                    replacement_day=ih_repl_day,
+                                    start_time=ih_start,
+                                    end_time=ih_end,
+                                    room_id=ih_room["id"],
+                                    tutor_id=ih_tutor["id"],
+                                    absent_date=ih_absent_date,
+                                    replacement_date=ih_repl_date,
+                                    reason=ih_reason,
+                                    mode="Jadwal Baru",
+                                    notes=ih_notes,
+                                )
+                                st.toast(
+                                    f"✓ Jadwal pengganti baru untuk '{ih_student['name']}' ({ih_repl_day}, {ih_start}–{ih_end} di {ih_room['name']}) tersimpan ke Neon!",
+                                    icon="🎉",
+                                )
+                                st.rerun()
+                            except ValueError as ve:
+                                st.warning(f"⚠️ {ve}")
                             except Exception as e:
-                                st.error(f"Gagal menghapus jadwal: {e}")
+                                st.error(f"Gagal menyimpan jadwal pengganti: {e}")
+                else:
+                    # MODE GABUNG KELOMPOK YANG ADA
+                    matching_groups_ih = [
+                        g for g in study_groups_jadwal
+                        if g.get("program_id") == ih_prog["id"]
+                        or database.tutor_matches_program(g.get("program_name"), ih_prog["name"])
+                    ]
+                    if not matching_groups_ih:
+                        st.info(
+                            f"Belum ada kelompok belajar untuk program **{ih_prog['name']}**. "
+                            "Pilih mode **Buat Jadwal Baru Khusus** di atas untuk langsung membuat jadwal pengganti tersendiri."
+                        )
+                    else:
+                        gk1, gk2, gk3, gk4 = st.columns([3.5, 2.0, 1.5, 1.5])
+                        with gk1:
+                            ih_target_grp = st.selectbox(
+                                "Pilih kelompok belajar tujuan",
+                                matching_groups_ih,
+                                key="jadwal_inhal_target_grp",
+                                format_func=lambda g: f"{g['name']} · {g['room_name']} · {g['schedule_summary']}",
+                            )
+                        grp_scheds = ih_target_grp.get("schedules") or []
+                        grp_days = [s["day"] for s in grp_scheds if s.get("day") in database.ALLOWED_SCHEDULE_DAYS]
+                        with gk2:
+                            ih_grp_day = st.selectbox(
+                                "Hari pengganti",
+                                grp_days if grp_days else list(database.ALLOWED_SCHEDULE_DAYS),
+                                key="jadwal_inhal_grp_day",
+                            )
+                        matched_day_sc = next((s for s in grp_scheds if s["day"] == ih_grp_day), grp_scheds[0] if grp_scheds else None)
+                        with gk3:
+                            ih_grp_start = st.text_input("Jam mulai", value=(matched_day_sc["start_time"] if matched_day_sc else "15:00"), key="jadwal_inhal_grp_start")
+                        with gk4:
+                            ih_grp_end = st.text_input("Jam selesai", value=(matched_day_sc["end_time"] if matched_day_sc else "16:30"), key="jadwal_inhal_grp_end")
+
+                        inhal_cnt_map = database.get_group_inhal_counts(replacement_day=ih_grp_day, replacement_date=ih_repl_date)
+                        active_inhal_for_grp = sum(inhal_cnt_map.get(rid, 0) for rid in (ih_target_grp.get("row_ids") or [ih_target_grp["id"]]))
+                        reg_count = len(ih_target_grp.get("members") or [])
+                        grp_cap = int(ih_target_grp.get("capacity") or 5)
+                        sisa_kursi_grp = grp_cap - reg_count - active_inhal_for_grp
+                        st.caption(
+                            f"Kuota **{ih_target_grp['name']}** ({ih_target_grp['room_name']}, Tutor: {ih_target_grp['tutor_name']}): "
+                            f"{reg_count} reguler + {active_inhal_for_grp} inhal / kapasitas {grp_cap} "
+                            f"(**sisa {max(0, sisa_kursi_grp)} kursi**)."
+                        )
+
+                        if st.button("Simpan Jadwal Pengganti (Gabung Kelompok)", key="btn_save_inhal_join", type="primary"):
+                            try:
+                                database.add_inhal_schedule(
+                                    student_id=ih_student["id"],
+                                    program_id=ih_prog["id"],
+                                    absent_day=ih_absent_day,
+                                    replacement_day=ih_grp_day,
+                                    start_time=ih_grp_start,
+                                    end_time=ih_grp_end,
+                                    room_id=ih_target_grp.get("room_id"),
+                                    tutor_id=ih_target_grp.get("tutor_id"),
+                                    target_group_id=ih_target_grp["id"],
+                                    absent_date=ih_absent_date,
+                                    replacement_date=ih_repl_date,
+                                    reason=ih_reason,
+                                    mode="Gabung Kelompok",
+                                    notes=ih_notes,
+                                )
+                                st.toast(
+                                    f"✓ '{ih_student['name']}' dijadwalkan inhal ke '{ih_target_grp['name']}' ({ih_grp_day} {ih_grp_start}–{ih_grp_end})!",
+                                    icon="🎉",
+                                )
+                                st.rerun()
+                            except ValueError as ve:
+                                st.warning(f"⚠️ {ve}")
+                            except Exception as e:
+                                st.error(f"Gagal menyimpan jadwal pengganti: {e}")
+
+        # CARD 2: TABEL DAFTAR JADWAL PENGGANTI (INHAL) DARI NEON
+        with st.container(border=True):
+            st.markdown('<div class="table-card-marker"></div>', unsafe_allow_html=True)
+            f_left, f_right = st.columns([3.5, 1.5])
+            with f_left:
+                st.markdown('<div class="card-heading" style="margin-bottom: 6px;">📋 Daftar Jadwal Pengganti (Siswa Berhalangan)</div>', unsafe_allow_html=True)
+            with f_right:
+                filter_ih_status = st.selectbox(
+                    "Filter status",
+                    ["Semua", "Terjadwal", "Selesai", "Dibatalkan"],
+                    label_visibility="collapsed",
+                    key="jadwal_inhal_filter_status",
+                )
+
+            shown_inhal = (
+                inhal_list
+                if filter_ih_status == "Semua"
+                else [x for x in inhal_list if str(x.get("status") or "Terjadwal") == filter_ih_status]
+            )
+
+            th1, th2, th3, th4, th5, th6 = st.columns([2.1, 1.8, 1.9, 2.3, 1.3, 1.8])
+            with th1:
+                st.markdown('<div class="table-th table-header-marker">SISWA &amp; MATERI</div>', unsafe_allow_html=True)
+            with th2:
+                st.markdown('<div class="table-th">BERHALANGAN</div>', unsafe_allow_html=True)
+            with th3:
+                st.markdown('<div class="table-th">JADWAL PENGGANTI</div>', unsafe_allow_html=True)
+            with th4:
+                st.markdown('<div class="table-th">RUANG, TUTOR &amp; MODE</div>', unsafe_allow_html=True)
+            with th5:
+                st.markdown('<div class="table-th">STATUS</div>', unsafe_allow_html=True)
+            with th6:
+                st.markdown('<div class="table-th" style="text-align:center;">AKSI</div>', unsafe_allow_html=True)
+
+            if not shown_inhal:
+                st.markdown(
+                    "<p style='text-align: center; color: #64748b; padding: 28px 20px; margin: 0;'>"
+                    "Belum ada data jadwal pengganti (inhal) pada filter ini.</p>",
+                    unsafe_allow_html=True,
+                )
+            else:
+                for ih in shown_inhal:
+                    r1, r2, r3, r4, r5, r6 = st.columns([2.1, 1.8, 1.9, 2.3, 1.3, 1.8])
+                    with r1:
+                        st.markdown(
+                            f'<div class="program-name-cell">{html.escape(str(ih["student_name"]))}</div>'
+                            f'<div style="font-size:12px; color:#64748b;">{html.escape(str(ih["program_name"]))} ({html.escape(str(ih["student_level"]))})</div>',
+                            unsafe_allow_html=True,
+                        )
+                    with r2:
+                        abs_dt_txt = ih.get("absent_date_str") or "-"
+                        st.markdown(
+                            f'<div class="table-text-cell" style="color:#dc2626; font-weight:600;">{html.escape(str(ih["absent_day"]))}</div>'
+                            f'<div style="font-size:11.5px; color:#64748b;">{html.escape(abs_dt_txt)} · {html.escape(str(ih["reason"]))}</div>',
+                            unsafe_allow_html=True,
+                        )
+                    with r3:
+                        rep_dt_txt = ih.get("replacement_date_str") or "-"
+                        st.markdown(
+                            f'<div class="table-text-cell"><strong>{html.escape(str(ih["replacement_day"]))}</strong> · {html.escape(str(ih["start_time"]))}–{html.escape(str(ih["end_time"]))}</div>'
+                            f'<div style="font-size:11.5px; color:#64748b;">Tgl: {html.escape(rep_dt_txt)}</div>',
+                            unsafe_allow_html=True,
+                        )
+                    with r4:
+                        mode_lbl = str(ih.get("mode") or "Jadwal Baru")
+                        grp_lbl = f" ({ih['target_group_name']})" if mode_lbl == "Gabung Kelompok" and ih.get("target_group_name") not in (None, "-") else ""
+                        st.markdown(
+                            f'<div class="table-text-cell">{html.escape(str(ih["room_name"]))} · {html.escape(str(ih["tutor_name"]))}</div>'
+                            f'<div style="font-size:11.5px; color:#1e50bb; font-weight:600;">{html.escape(mode_lbl + grp_lbl)}</div>',
+                            unsafe_allow_html=True,
+                        )
+                    with r5:
+                        st_ih = str(ih.get("status") or "Terjadwal")
+                        if st_ih == "Selesai":
+                            b_cls = "badge-status badge-status-lunas"
+                        elif st_ih == "Dibatalkan":
+                            b_cls = "badge-status badge-status-menunggak"
+                        else:
+                            b_cls = "badge-status badge-status-belum"
+                        st.markdown(f'<span class="{b_cls}" style="font-size:11.5px; padding:3px 10px;">{html.escape(st_ih)}</span>', unsafe_allow_html=True)
+                    with r6:
+                        ac1, ac2 = st.columns(2)
+                        with ac1:
+                            if st_ih == "Terjadwal":
+                                if st.button("Selesai", key=f"btn_done_ih_{ih['id']}", type="primary"):
+                                    database.update_inhal_status(ih["id"], "Selesai")
+                                    st.toast(f"✓ Jadwal inhal '{ih['student_name']}' ditandai selesai.")
+                                    st.rerun()
+                            elif st_ih != "Dibatalkan":
+                                if st.button("Batal", key=f"btn_canc_ih_{ih['id']}", type="secondary"):
+                                    database.update_inhal_status(ih["id"], "Dibatalkan")
+                                    st.rerun()
+                        with ac2:
+                            if st.button("Hapus", key=f"btn_del_ih_{ih['id']}", type="secondary"):
+                                try:
+                                    database.delete_inhal_schedule(ih["id"])
+                                    st.toast("✓ Data jadwal pengganti dihapus.", icon="🗑️")
+                                    st.rerun()
+                                except Exception as e:
+                                    st.error(f"Gagal menghapus: {e}")
 
 
 # =============================================================================
@@ -2747,14 +3114,30 @@ elif menu == "Tagihan":
                     )
             st.markdown(f'<div style="margin-top: 8px; display: flex; flex-wrap: wrap; gap: 4px;">{"".join(tarif_pills)}</div>', unsafe_allow_html=True)
 
-    # CARD 1B: FORM PERIODE, SORTIR & TOMBOL TERBITKAN (Ganti periode/sortir langsung update tabel)
+    # CARD 1B: FORM PERIODE, SORTIR, TERBITKAN & EXPORT EXCEL
+    all_summary_tagihan = {"bills": []}
+    try:
+        all_summary_tagihan = database.get_billing_summary()
+    except Exception:
+        pass
+    base_periods = [
+        "Oktober 2026", "November 2026", "Desember 2026",
+        "Januari 2027", "Februari 2027", "Maret 2027",
+        "April 2027", "Mei 2027", "Juni 2027",
+    ]
+    db_periods = [str(b.get("period") or "").strip() for b in all_summary_tagihan.get("bills", []) if b.get("period")]
+    period_options = list(base_periods)
+    for dp in db_periods:
+        if dp and dp not in period_options:
+            period_options.append(dp)
+
     with st.container(border=True):
         st.markdown('<div class="card-box-marker"></div>', unsafe_allow_html=True)
         c_p1, c_p2, c_p3 = st.columns([4, 4, 3.5])
         with c_p1:
             sel_periode = st.selectbox(
                 "Periode tagihan",
-                ["Oktober 2026", "November 2026", "Desember 2026", "Januari 2027"],
+                period_options,
                 key="tagihan_periode_select",
             )
         with c_p2:
@@ -2768,6 +3151,7 @@ elif menu == "Tagihan":
                 key="tagihan_sort_select",
             )
         with c_p3:
+            st.markdown('<div style="height: 28px;"></div>', unsafe_allow_html=True)
             btn_terbitkan = st.button("Terbitkan untuk semua siswa", key="btn_terbitkan_tagihan", type="primary", use_container_width=True)
 
         if btn_terbitkan:
@@ -2784,6 +3168,46 @@ elif menu == "Tagihan":
                 st.error(f"❌ {ve}")
             except Exception as e:
                 st.error(f"Gagal menerbitkan tagihan: {e}")
+
+    # Ambil data tagihan periode terpilih untuk tabel & export Excel
+    period_bills = []
+    period_bills_err = None
+    try:
+        period_bills = database.get_bills_by_period(sel_periode)
+        if sel_sort_tagihan == "Jatuh Tempo Terdekat":
+            period_bills = sorted(
+                period_bills,
+                key=lambda b: (str(b.get("due_date") or "9999-12-31"), int(b.get("bill_id") or 0)),
+            )
+        elif sel_sort_tagihan == "Jatuh Tempo Terjauh":
+            period_bills = sorted(
+                period_bills,
+                key=lambda b: (str(b.get("due_date") or "0000-01-01"), -int(b.get("bill_id") or 0)),
+                reverse=True,
+            )
+    except Exception as e:
+        period_bills_err = e
+
+    # Baris tombol Export Laporan Tagihan ke Excel
+    ex_t1, ex_t2, _ = st.columns([2.3, 2.5, 4.2])
+    with ex_t1:
+        st.download_button(
+            f"📥 Export Excel ({sel_periode})",
+            data=report_utils.export_bills_excel(period_bills, title_period=sel_periode),
+            file_name=f"Tagihan_{sel_periode.replace(' ', '_')}_{datetime.now(timezone(timedelta(hours=7))).strftime('%Y%m%d')}.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            use_container_width=True,
+            key="dl_tagihan_period_xlsx",
+        )
+    with ex_t2:
+        st.download_button(
+            "📥 Export Semua Periode (.xlsx)",
+            data=report_utils.export_bills_excel(all_summary_tagihan.get("bills", []), title_period="Semua Periode"),
+            file_name=f"Tagihan_Semua_Periode_{datetime.now(timezone(timedelta(hours=7))).strftime('%Y%m%d')}.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            use_container_width=True,
+            key="dl_tagihan_all_xlsx",
+        )
 
     # CARD 2: TABEL DAFTAR TAGIHAN PERIODE
     with st.container(border=True):
@@ -2805,84 +3229,61 @@ elif menu == "Tagihan":
         with th7:
             st.markdown('<div class="table-th" style="text-align:right;">NOMINAL</div>', unsafe_allow_html=True)
 
-        try:
-            period_bills = database.get_bills_by_period(sel_periode)
-            if sel_sort_tagihan == "Jatuh Tempo Terdekat":
-                period_bills = sorted(
-                    period_bills,
-                    key=lambda b: (str(b.get("due_date") or "9999-12-31"), int(b.get("bill_id") or 0)),
-                )
-            elif sel_sort_tagihan == "Jatuh Tempo Terjauh":
-                period_bills = sorted(
-                    period_bills,
-                    key=lambda b: (str(b.get("due_date") or "0000-01-01"), -int(b.get("bill_id") or 0)),
-                    reverse=True,
-                )
-
-            if not period_bills:
-                st.markdown(
-                    "<p style='text-align: center; color: #64748b; padding: 48px 20px; margin: 0; font-size: 14.5px;'>"
-                    "Belum ada tagihan pada periode ini.</p>",
-                    unsafe_allow_html=True,
-                )
-            else:
-                for b in period_bills:
-                    r1, r2, r3, r4, r5, r6, r7 = st.columns([1.9, 1.8, 2.0, 1.2, 1.2, 1.3, 1.1])
-                    with r1:
-                        st.markdown(
-                            f'<code style="font-size:13px; color:#d63384;">{html.escape(b["invoice_no"])}</code>',
-                            unsafe_allow_html=True,
-                        )
-                    with r2:
-                        st.markdown(
-                            f'<div class="program-name-cell">{html.escape(b["student_name"])}</div>',
-                            unsafe_allow_html=True,
-                        )
-                    with r3:
-                        st.markdown(
-                            f'<div class="table-text-cell">{html.escape(b["program_name"])}</div>',
-                            unsafe_allow_html=True,
-                        )
-                    with r4:
-                        st.markdown(
-                            f'<div class="table-text-cell">{html.escape(str(b.get("period") or sel_periode))}</div>',
-                            unsafe_allow_html=True,
-                        )
-                    with r5:
-                        st.markdown(
-                            f'<div class="table-text-cell">{html.escape(str(b.get("due_date_str") or "-"))}</div>',
-                            unsafe_allow_html=True,
-                        )
-                    with r6:
-                        badge_status = (
-                            '<span class="badge-status badge-status-lunas" style="font-size: 11.5px; padding: 3px 10px;">Sudah Bayar</span>'
-                            if b.get("is_lunas")
-                            else '<span class="badge-status badge-status-belum" style="font-size: 11.5px; padding: 3px 10px;">Belum Bayar</span>'
-                        )
-                        st.markdown(badge_status, unsafe_allow_html=True)
-                    with r7:
-                        amt = b.get("total_amount") or b.get("amount") or 0
-                        st.markdown(
-                            f'<div class="program-name-cell" style="text-align:right;">{database.format_rupiah(amt)}</div>',
-                            unsafe_allow_html=True,
-                        )
-        except Exception as e:
-            st.error(f"Gagal mengambil data tagihan periode dari database Neon: {e}")
+        if period_bills_err is not None:
+            st.error(f"Gagal mengambil data tagihan periode dari database Neon: {period_bills_err}")
+        elif not period_bills:
+            st.markdown(
+                "<p style='text-align: center; color: #64748b; padding: 48px 20px; margin: 0; font-size: 14.5px;'>"
+                "Belum ada tagihan pada periode ini.</p>",
+                unsafe_allow_html=True,
+            )
+        else:
+            for b in period_bills:
+                r1, r2, r3, r4, r5, r6, r7 = st.columns([1.9, 1.8, 2.0, 1.2, 1.2, 1.3, 1.1])
+                with r1:
+                    st.markdown(
+                        f'<code style="font-size:13px; color:#d63384;">{html.escape(b["invoice_no"])}</code>',
+                        unsafe_allow_html=True,
+                    )
+                with r2:
+                    st.markdown(
+                        f'<div class="program-name-cell">{html.escape(b["student_name"])}</div>',
+                        unsafe_allow_html=True,
+                    )
+                with r3:
+                    st.markdown(
+                        f'<div class="table-text-cell">{html.escape(b["program_name"])}</div>',
+                        unsafe_allow_html=True,
+                    )
+                with r4:
+                    st.markdown(
+                        f'<div class="table-text-cell">{html.escape(str(b.get("period") or sel_periode))}</div>',
+                        unsafe_allow_html=True,
+                    )
+                with r5:
+                    st.markdown(
+                        f'<div class="table-text-cell">{html.escape(str(b.get("due_date_str") or "-"))}</div>',
+                        unsafe_allow_html=True,
+                    )
+                with r6:
+                    badge_status = (
+                        '<span class="badge-status badge-status-lunas" style="font-size: 11.5px; padding: 3px 10px;">Sudah Bayar</span>'
+                        if b.get("is_lunas")
+                        else '<span class="badge-status badge-status-belum" style="font-size: 11.5px; padding: 3px 10px;">Belum Bayar</span>'
+                    )
+                    st.markdown(badge_status, unsafe_allow_html=True)
+                with r7:
+                    amt = b.get("total_amount") or b.get("amount") or 0
+                    st.markdown(
+                        f'<div class="program-name-cell" style="text-align:right;">{database.format_rupiah(amt)}</div>',
+                        unsafe_allow_html=True,
+                    )
 
 
 # =============================================================================
 # 3F. KONTEN UTAMA: HALAMAN CATAT PEMBAYARAN (CRUD KE NEON POSTGRESQL)
 # =============================================================================
 elif menu == "Pembayaran":
-    st.markdown("""
-        <div class="top-header">
-            <div>
-                <h1 class="page-title">Catat Pembayaran</h1>
-                <p class="page-subtitle">Status dihitung dari total bayar dan jatuh tempo secara real-time di Neon PostgreSQL.</p>
-            </div>
-        </div>
-    """, unsafe_allow_html=True)
-
     summary = {"bills": [], "stats": {"lunas": 0, "belum_lunas": 0, "menunggak": 0}}
     student_opts = []
     pay_load_err = None
@@ -2894,6 +3295,27 @@ elif menu == "Pembayaran":
 
     bills = summary["bills"]
     stats = summary["stats"]
+
+    ph1, ph2 = st.columns([3.5, 1.4])
+    with ph1:
+        st.markdown("""
+            <div class="top-header" style="margin-bottom: 6px;">
+                <div>
+                    <h1 class="page-title">Catat Pembayaran</h1>
+                    <p class="page-subtitle">Status dihitung dari total bayar dan jatuh tempo secara real-time di Neon PostgreSQL.</p>
+                </div>
+            </div>
+        """, unsafe_allow_html=True)
+    with ph2:
+        st.markdown('<div style="height: 14px;"></div>', unsafe_allow_html=True)
+        st.download_button(
+            "📥 Export Excel (.xlsx)",
+            data=report_utils.export_bills_excel(bills, title_period="Semua Periode"),
+            file_name=f"Laporan_Tagihan_Pembayaran_{datetime.now(timezone(timedelta(hours=7))).strftime('%Y%m%d')}.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            use_container_width=True,
+            key="dl_pembayaran_xlsx",
+        )
 
     # 3 Kartu Ringkasan
     sc1, sc2, sc3 = st.columns(3)
@@ -3103,8 +3525,14 @@ elif menu == "Siswa dan Wali":
 
     total_siswa = len(students)
 
-    # TOP HEADER & KOTAK PENCARIAN (PERSIS PUBLIC/SISWA.HTML)
-    head_col1, head_col2 = st.columns([3.2, 1.3])
+    # TOP HEADER, KOTAK PENCARIAN & EXPORT EXCEL
+    siswa_groups_export = []
+    try:
+        siswa_groups_export = database.get_study_groups()
+    except Exception:
+        siswa_groups_export = []
+
+    head_col1, head_col2, head_col3 = st.columns([2.7, 1.3, 1.1])
     with head_col1:
         st.markdown(f"""
             <div class="top-header" style="margin-bottom: 0;">
@@ -3121,6 +3549,16 @@ elif menu == "Siswa dan Wali":
             placeholder="Cari nama siswa, program, atau wali...",
             label_visibility="collapsed",
             key="search_siswa_input"
+        )
+    with head_col3:
+        st.markdown('<div style="height: 12px;"></div>', unsafe_allow_html=True)
+        st.download_button(
+            "📥 Export Excel",
+            data=report_utils.export_students_excel(students, study_groups=siswa_groups_export),
+            file_name=f"Laporan_Siswa_Optimatika_{datetime.now(timezone(timedelta(hours=7))).strftime('%Y%m%d')}.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            use_container_width=True,
+            key="dl_siswa_xlsx",
         )
 
     # CARD 1: FORM TAMBAH / FORM EDIT SISWA
@@ -3366,7 +3804,7 @@ elif menu == "Kelompok Belajar":
         st.session_state["inhal_records"] = []
 
     # Ambil data dinamis dari database Neon PostgreSQL
-    db_students, db_progs, db_tutors, db_rooms, db_groups, all_schedules = [], [], [], [], [], []
+    db_students, db_progs, db_tutors, db_rooms, db_groups, all_schedules, inhal_schedules_db = [], [], [], [], [], [], []
     kelompok_load_err = None
     try:
         db_students = database.get_students()
@@ -3375,6 +3813,7 @@ elif menu == "Kelompok Belajar":
         db_rooms = database.get_rooms()
         db_groups = database.get_study_groups()
         all_schedules = database.get_all_schedules()
+        inhal_schedules_db = database.get_inhal_schedules()
     except Exception as e:
         kelompok_load_err = e
 
@@ -3475,108 +3914,157 @@ elif menu == "Kelompok Belajar":
             if not matching_groups:
                 st.info(
                     f"Belum ada kelompok belajar untuk program **{inhal_search['program']}**. "
-                    "Buat kelompok baru di form **+ Buat Kelompok Belajar Baru** di bawah terlebih dahulu."
+                    "Gunakan form **Buat Jadwal Pengganti Baru Khusus** di bawah atau buat kelompok baru."
                 )
             else:
+                inhal_cnt_map = database.get_group_inhal_counts(replacement_day=inhal_search["hari_tujuan"])
                 for g in matching_groups:
                     cap = int(g.get("capacity") or 5)
                     mems = g.get("members") or []
-                    sisa_kursi = cap - len(mems)
+                    active_inhal_cnt = sum(inhal_cnt_map.get(rid, 0) for rid in (g.get("row_ids") or [g["id"]]))
+                    sisa_kursi = cap - len(mems) - active_inhal_cnt
                     day_scheds = [
                         s for s in (g.get("schedules") or [])
                         if s["day"].strip().lower() == inhal_search["hari_tujuan"].strip().lower()
                     ]
+                    first_sched = day_scheds[0] if day_scheds else ((g.get("schedules") or [None])[0])
+                    jam_mulai_def = first_sched["start_time"] if first_sched else "15:00"
+                    jam_selesai_def = first_sched["end_time"] if first_sched else "16:30"
                     jam_display = (
                         ", ".join(f"{s['start_time']}–{s['end_time']}" for s in day_scheds)
                         if day_scheds else g.get("schedule_summary") or "Belum dijadwalkan"
                     )
                     already_in = any(m["student_id"] == inhal_search["student_id"] for m in mems)
                     enrolled_elsewhere = student_group_map.get(inhal_search["student_id"])
-                    in_other_group = bool(enrolled_elsewhere and enrolled_elsewhere != g["name"])
+                    reg_badge = (
+                        f'<span style="background-color: #fef3c7; color: #92400e; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 9999px;">Kelompok Reguler: {html.escape(enrolled_elsewhere)}</span>'
+                        if enrolled_elsewhere and enrolled_elsewhere != g["name"]
+                        else ""
+                    )
 
                     with st.container(border=True):
                         col_info, col_act = st.columns([4, 1.8])
                         with col_info:
                             if already_in:
                                 st.markdown(f"""
-                                    <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
+                                    <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px; flex-wrap: wrap;">
                                         <strong style="font-size: 15px; color: #1e293b;">{html.escape(g['name'])}</strong>
                                         <span style="background-color: #e0f2fe; color: #0369a1; font-size: 11.5px; font-weight: 700; padding: 2px 9px; border-radius: 9999px;">
-                                            Sudah Terdaftar ({len(mems)}/{cap})
+                                            Kelompok Asal Siswa ({len(mems)}/{cap})
                                         </span>
                                     </div>
                                     <div style="font-size: 13.5px; color: #64748b;">
-                                        Siswa sudah menjadi anggota pada kelompok ini.
-                                    </div>
-                                """, unsafe_allow_html=True)
-                            elif in_other_group:
-                                st.markdown(f"""
-                                    <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
-                                        <strong style="font-size: 15px; color: #1e293b;">{html.escape(g['name'])}</strong>
-                                        <span style="background-color: #fef3c7; color: #92400e; font-size: 11.5px; font-weight: 700; padding: 2px 9px; border-radius: 9999px;">
-                                            Terdaftar di {html.escape(enrolled_elsewhere)}
-                                        </span>
-                                    </div>
-                                    <div style="font-size: 13.5px; color: #b45309;">
-                                        Siswa sudah terdaftar di kelompok <strong>{html.escape(enrolled_elsewhere)}</strong> sehingga tidak dapat didaftarkan ke kelompok lain.
+                                        Siswa merupakan anggota reguler di kelompok ini. Pilih kelompok lain di hari {html.escape(inhal_search['hari_tujuan'])} atau buat jadwal pengganti baru di bawah.
                                     </div>
                                 """, unsafe_allow_html=True)
                             elif sisa_kursi > 0:
                                 st.markdown(f"""
-                                    <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
+                                    <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px; flex-wrap: wrap;">
                                         <strong style="font-size: 15px; color: #1e293b;">{html.escape(g['name'])} ({html.escape(inhal_search['hari_tujuan'])})</strong>
                                         <span style="background-color: #dcfce7; color: #15803d; font-size: 11.5px; font-weight: 700; padding: 2px 9px; border-radius: 9999px;">
-                                            ✓ Tersedia · {len(mems)}/{cap} siswa
+                                            ✓ Tersedia · {len(mems) + active_inhal_cnt}/{cap} terisi
                                         </span>
+                                        {reg_badge}
                                     </div>
                                     <div style="font-size: 13.5px; color: #64748b; margin-bottom: 4px;">
                                         📍 <strong>{html.escape(g['room_name'])}</strong> · ⏰ <strong>{html.escape(jam_display)}</strong> · 👨‍🏫 Tutor: <strong>{html.escape(g['tutor_name'])}</strong>
                                     </div>
                                     <div style="font-size: 13px; color: #15803d;">
-                                        Sisa kuota: <strong>{sisa_kursi} kursi</strong> (muat untuk siswa inhal).
+                                        Sisa kuota: <strong>{sisa_kursi} kursi</strong> (muat untuk siswa inhal, tanpa mengganggu kelompok reguler).
                                     </div>
                                 """, unsafe_allow_html=True)
                             else:
                                 st.markdown(f"""
-                                    <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
+                                    <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px; flex-wrap: wrap;">
                                         <strong style="font-size: 15px; color: #1e293b;">{html.escape(g['name'])}</strong>
                                         <span style="background-color: #fee2e2; color: #dc2626; font-size: 11.5px; font-weight: 700; padding: 2px 9px; border-radius: 9999px;">
-                                            ⚠️ Kuota Penuh ({len(mems)}/{cap})
+                                            ⚠️ Kuota Penuh ({len(mems) + active_inhal_cnt}/{cap})
                                         </span>
                                     </div>
                                     <div style="font-size: 13.5px; color: #dc2626;">
-                                        Kelompok ini sudah mencapai kapasitas ruang ({cap}/{cap} siswa). Buat kelompok baru jika ingin menampung siswa tambahan.
+                                        Kelompok ini sudah mencapai kapasitas ruang ({cap}/{cap} siswa). Gunakan form <strong>Buat Jadwal Pengganti Baru Khusus</strong> di bawah.
                                     </div>
                                 """, unsafe_allow_html=True)
 
                         with col_act:
-                            if sisa_kursi > 0 and not already_in and not in_other_group:
-                                if st.button("Daftarkan ke Kelas Ini", key=f"btn_daftar_inhal_{g['id']}", type="primary", use_container_width=True):
+                            if sisa_kursi > 0 and not already_in:
+                                if st.button("Daftarkan Inhal", key=f"btn_daftar_inhal_{g['id']}", type="primary", use_container_width=True):
                                     try:
-                                        member_row_id = database.add_study_group_member(
-                                            g["id"],
-                                            inhal_search["student_id"],
-                                            is_inhal=True,
-                                            source_day=inhal_search["hari_asal"],
-                                            target_day=inhal_search["hari_tujuan"],
+                                        database.add_inhal_schedule(
+                                            student_id=inhal_search["student_id"],
+                                            program_id=inhal_search["program_id"],
+                                            absent_day=inhal_search["hari_asal"],
+                                            replacement_day=inhal_search["hari_tujuan"],
+                                            start_time=jam_mulai_def,
+                                            end_time=jam_selesai_def,
+                                            room_id=g.get("room_id"),
+                                            tutor_id=g.get("tutor_id"),
+                                            target_group_id=g["id"],
+                                            reason="Berhalangan",
+                                            mode="Gabung Kelompok",
                                         )
-                                        st.session_state["inhal_records"].insert(0, {
-                                            "member_id": member_row_id,
-                                            "student_id": inhal_search["student_id"],
-                                            "student": inhal_search["siswa"],
-                                            "program": g["program_name"],
-                                            "hariAsal": inhal_search["hari_asal"],
-                                            "hariTujuan": inhal_search["hari_tujuan"],
-                                            "jam": jam_display,
-                                            "ruang": g["room_name"],
-                                            "tutor": g["tutor_name"],
-                                        })
-                                        st.toast(f"✓ Siswa '{inhal_search['siswa']}' dijadwalkan ke {g['name']}!", icon="🎉")
+                                        st.toast(f"✓ Siswa '{inhal_search['siswa']}' dijadwalkan inhal ke {g['name']}!", icon="🎉")
                                         st.rerun()
                                     except ValueError as ve:
                                         st.warning(f"⚠️ {ve}")
                                     except Exception as e:
                                         st.error(f"Gagal mendaftarkan siswa inhal: {e}")
+
+            # Opsi langsung buat jadwal baru khusus jika tidak gabung kelompok
+            with st.expander("➕ Atau Buat Jadwal Pengganti Baru Khusus (Ruang & Jam Tersendiri)"):
+                kb_c1, kb_c2, kb_c3, kb_c4 = st.columns([2, 2, 1.5, 1.5])
+                with kb_c1:
+                    kb_room = st.selectbox(
+                        "Ruang belajar",
+                        db_rooms,
+                        key="kb_custom_inhal_room",
+                        format_func=lambda r: f"{r['name']} (kap. {r['capacity']})",
+                    ) if db_rooms else None
+                with kb_c2:
+                    kb_matched_tutors = [
+                        t for t in db_tutors
+                        if database.tutor_matches_program(t.get("specialty"), inhal_search["program"])
+                    ]
+                    kb_tutor = st.selectbox(
+                        "Tutor pengajar",
+                        kb_matched_tutors,
+                        key="kb_custom_inhal_tutor",
+                        format_func=lambda t: t["name"],
+                    ) if kb_matched_tutors else None
+                with kb_c3:
+                    kb_start = st.text_input("Jam mulai", value="15:00", key="kb_custom_inhal_start")
+                with kb_c4:
+                    kb_end = st.text_input("Jam selesai", value="16:30", key="kb_custom_inhal_end")
+                kb_d1, kb_d2 = st.columns([2, 4])
+                with kb_d1:
+                    kb_repl_date = st.date_input("Tanggal pengganti", value=datetime.now(timezone(timedelta(hours=7))).date() + timedelta(days=1), key="kb_custom_inhal_date")
+                with kb_d2:
+                    kb_notes = st.text_input("Keterangan / materi", placeholder="contoh: Pengganti pertemuan sakit", key="kb_custom_inhal_notes")
+                if st.button("Simpan Jadwal Pengganti Baru", key="btn_kb_save_custom_inhal", type="primary"):
+                    if not kb_room or not kb_tutor:
+                        st.warning("Pastikan Ruang dan Tutor yang sesuai program tersedia.")
+                    else:
+                        try:
+                            database.add_inhal_schedule(
+                                student_id=inhal_search["student_id"],
+                                program_id=inhal_search["program_id"],
+                                absent_day=inhal_search["hari_asal"],
+                                replacement_day=inhal_search["hari_tujuan"],
+                                start_time=kb_start,
+                                end_time=kb_end,
+                                room_id=kb_room["id"],
+                                tutor_id=kb_tutor["id"],
+                                replacement_date=kb_repl_date,
+                                reason="Berhalangan",
+                                mode="Jadwal Baru",
+                                notes=kb_notes,
+                            )
+                            st.toast(f"✓ Jadwal pengganti baru untuk '{inhal_search['siswa']}' disimpan ke Neon!", icon="🎉")
+                            st.rerun()
+                        except ValueError as ve:
+                            st.warning(f"⚠️ {ve}")
+                        except Exception as e:
+                            st.error(f"Gagal membuat jadwal pengganti: {e}")
 
             # Tampilkan ringkasan jadwal terisi di hari tujuan (cek bentrok riil dari schedules)
             busy_on_day = [
@@ -3751,31 +4239,36 @@ elif menu == "Kelompok Belajar":
                             </div>
                         """, unsafe_allow_html=True)
 
-                        if not mems:
+                        row_id_set = set(g.get("row_ids") or [g["id"]])
+                        grp_inhal_guests = [
+                            ih for ih in inhal_schedules_db
+                            if ih.get("target_group_id") in row_id_set
+                            and str(ih.get("status") or "Terjadwal") == "Terjadwal"
+                        ]
+
+                        if not mems and not grp_inhal_guests:
                             st.markdown("<p style='color: #94a3b8; font-size: 13px; text-align: center; margin: 16px 0;'>Belum ada anggota.</p>", unsafe_allow_html=True)
                         else:
-                            inhal_map = {
-                                r["member_id"]: r.get("hariAsal", "Senin")
-                                for r in st.session_state.get("inhal_records", [])
-                            }
                             for m in mems:
                                 c_name, c_del = st.columns([3.8, 1.4])
                                 with c_name:
-                                    src_day = inhal_map.get(m["member_id"])
-                                    inhal_tag = f'<span class="badge-inhal-st">Inhal: Ganti {html.escape(src_day)}</span>' if src_day else ""
-                                    st.markdown(f'<div style="font-size: 13.5px; font-weight: 500; color: #1e293b; padding-top: 4px;">{html.escape(m["student_name"])}{inhal_tag}</div>', unsafe_allow_html=True)
+                                    st.markdown(f'<div style="font-size: 13.5px; font-weight: 500; color: #1e293b; padding-top: 4px;">{html.escape(m["student_name"])}</div>', unsafe_allow_html=True)
                                 with c_del:
                                     if st.button("Keluarkan", key=f"btn_rem_mem_{m['member_id']}", type="secondary"):
                                         try:
                                             database.remove_study_group_member(m["member_id"])
-                                            st.session_state["inhal_records"] = [
-                                                r for r in st.session_state.get("inhal_records", [])
-                                                if r.get("member_id") != m["member_id"]
-                                            ]
                                             st.toast(f"✓ Siswa '{m['student_name']}' dikeluarkan dari {g['name']}.")
                                             st.rerun()
                                         except Exception as e:
                                             st.error(f"Gagal mengeluarkan siswa: {e}")
+                            for ig in grp_inhal_guests:
+                                st.markdown(
+                                    f'<div style="font-size: 13px; font-weight: 500; color: #1e293b; padding: 4px 0;">'
+                                    f'{html.escape(str(ig["student_name"]))} '
+                                    f'<span class="badge-inhal-st">Inhal ({html.escape(str(ig["replacement_day"]))} · Ganti {html.escape(str(ig["absent_day"]))})</span>'
+                                    f'</div>',
+                                    unsafe_allow_html=True,
+                                )
 
                         st.markdown('<div style="border-top: 1px solid #f1f5f9; margin-top: 10px; padding-top: 8px;"></div>', unsafe_allow_html=True)
                         if st.button("Hapus Kelompok", key=f"btn_del_grp_{g['id']}", type="secondary", use_container_width=True):
@@ -3791,73 +4284,424 @@ elif menu == "Kelompok Belajar":
                             except Exception as e:
                                 st.error(f"Gagal menghapus kelompok: {e}")
 
-    # CARD 4: TABEL RIWAYAT PENJADWALAN KELAS PENGGANTI (INHAL) AKTIF
-    active_member_ids = {
-        m["member_id"]
-        for g in db_groups
-        for m in (g.get("members") or [])
-    }
-    inhal_recs = [
-        r for r in st.session_state.get("inhal_records", [])
-        if r.get("member_id") in active_member_ids
+    # CARD 4: TABEL RIWAYAT PENJADWALAN KELAS PENGGANTI (INHAL) PERSISTEN DI NEON
+    inhal_active_recs = [
+        r for r in inhal_schedules_db
+        if str(r.get("status") or "Terjadwal") != "Dibatalkan"
     ]
 
     with st.container(border=True):
-        st.markdown("""
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                <div>
+        h_ih1, h_ih2 = st.columns([3.5, 1.3])
+        with h_ih1:
+            st.markdown("""
+                <div style="margin-bottom: 12px;">
                     <span style="font-weight: 700; font-size: 15px; color: #1e293b;">📋 Daftar Siswa Mengikuti Kelas Pengganti (Inhal)</span>
-                    <p style="font-size: 13px; color: #64748b; margin: 2px 0 0 0;">Catatan resmi bagi siswa yang absen dan telah ditempatkan pada kelas pengganti bebas bentrok.</p>
+                    <p style="font-size: 13px; color: #64748b; margin: 2px 0 0 0;">Data tersimpan permanen di Neon PostgreSQL untuk siswa berhalangan yang mendapat jadwal pengganti.</p>
                 </div>
-            </div>
-        """, unsafe_allow_html=True)
+            """, unsafe_allow_html=True)
+        with h_ih2:
+            st.download_button(
+                "📥 Export Inhal (.xlsx)",
+                data=report_utils.export_inhal_excel(inhal_schedules_db),
+                file_name=f"Laporan_Inhal_Optimatika_{datetime.now(timezone(timedelta(hours=7))).strftime('%Y%m%d')}.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                use_container_width=True,
+                key="dl_kb_inhal_xlsx",
+            )
 
-        if not inhal_recs:
+        if not inhal_active_recs:
             st.markdown(
                 "<p style='text-align: center; color: #64748b; padding: 24px 20px; margin: 0; font-size: 13.5px;'>"
-                "Belum ada siswa yang dijadwalkan kelas pengganti. Gunakan form konsultasi di atas untuk mencocokkan jadwal.</p>",
+                "Belum ada siswa yang dijadwalkan kelas pengganti. Gunakan form konsultasi di atas atau menu <strong>Jadwal → Jadwal Pengganti</strong>.</p>",
                 unsafe_allow_html=True,
             )
         else:
             st.markdown('<div class="table-card-marker"></div>', unsafe_allow_html=True)
-            th1, th2, th3, th4, th5, th6 = st.columns([2.5, 2.0, 1.6, 2.3, 2.2, 1.4])
+            th1, th2, th3, th4, th5, th6 = st.columns([2.3, 1.8, 1.5, 2.3, 2.2, 1.9])
             with th1:
                 st.markdown('<div class="table-th table-header-marker">SISWA</div>', unsafe_allow_html=True)
             with th2:
-                st.markdown('<div class="table-th">MATERI</div>', unsafe_allow_html=True)
+                st.markdown('<div class="table-th">MATERI &amp; MODE</div>', unsafe_allow_html=True)
             with th3:
-                st.markdown('<div class="table-th">HARI ABSEN</div>', unsafe_allow_html=True)
+                st.markdown('<div class="table-th">BERHALANGAN</div>', unsafe_allow_html=True)
             with th4:
                 st.markdown('<div class="table-th">JADWAL PENGGANTI</div>', unsafe_allow_html=True)
             with th5:
                 st.markdown('<div class="table-th">RUANG &amp; TUTOR</div>', unsafe_allow_html=True)
             with th6:
-                st.markdown('<div class="table-th"></div>', unsafe_allow_html=True)
+                st.markdown('<div class="table-th" style="text-align:center;">AKSI</div>', unsafe_allow_html=True)
 
-            for r in inhal_recs:
-                r1, r2, r3, r4, r5, r6 = st.columns([2.5, 2.0, 1.6, 2.3, 2.2, 1.4])
+            for r in inhal_active_recs:
+                r1, r2, r3, r4, r5, r6 = st.columns([2.3, 1.8, 1.5, 2.3, 2.2, 1.9])
                 with r1:
-                    st.markdown(f'<div class="program-name-cell">{html.escape(r["student"])}</div>', unsafe_allow_html=True)
+                    st.markdown(f'<div class="program-name-cell">{html.escape(str(r["student_name"]))}</div>', unsafe_allow_html=True)
                 with r2:
-                    st.markdown(f'<span class="badge-level">{html.escape(r["program"])}</span>', unsafe_allow_html=True)
+                    st.markdown(
+                        f'<span class="badge-level">{html.escape(str(r["program_name"]))}</span>'
+                        f'<div style="font-size:11px; color:#64748b; margin-top:2px;">{html.escape(str(r["mode"]))} · {html.escape(str(r["status"]))}</div>',
+                        unsafe_allow_html=True,
+                    )
                 with r3:
-                    st.markdown(f'<div class="table-text-cell" style="color: #dc2626; font-weight: 600;">{html.escape(r["hariAsal"])}</div>', unsafe_allow_html=True)
+                    st.markdown(f'<div class="table-text-cell" style="color: #dc2626; font-weight: 600;">{html.escape(str(r["absent_day"]))}</div>', unsafe_allow_html=True)
                 with r4:
-                    st.markdown(f'<div class="table-text-cell"><strong>{html.escape(r["hariTujuan"])}</strong> · {html.escape(r["jam"])}</div>', unsafe_allow_html=True)
+                    st.markdown(
+                        f'<div class="table-text-cell"><strong>{html.escape(str(r["replacement_day"]))}</strong> · {html.escape(str(r["start_time"]))}–{html.escape(str(r["end_time"]))}</div>',
+                        unsafe_allow_html=True,
+                    )
                 with r5:
-                    st.markdown(f'<div class="table-text-cell">{html.escape(r["ruang"])}<br><small style="color:#64748b;">{html.escape(r["tutor"])}</small></div>', unsafe_allow_html=True)
+                    st.markdown(
+                        f'<div class="table-text-cell">{html.escape(str(r["room_name"]))}<br><small style="color:#64748b;">{html.escape(str(r["tutor_name"]))}</small></div>',
+                        unsafe_allow_html=True,
+                    )
                 with r6:
-                    if st.button("Batalkan", key=f"btn_canc_inhal_{r['member_id']}", type="secondary"):
-                        try:
-                            database.remove_study_group_member(r["member_id"])
-                            st.session_state["inhal_records"] = [
-                                item for item in st.session_state.get("inhal_records", [])
-                                if item.get("member_id") != r["member_id"]
-                            ]
-                            st.toast(f"✓ Jadwal inhal untuk '{r['student']}' dibatalkan.")
-                            st.rerun()
-                        except Exception as e:
-                            st.error(f"Gagal membatalkan inhal: {e}")
+                    bc1, bc2 = st.columns(2)
+                    with bc1:
+                        if r.get("status") == "Terjadwal":
+                            if st.button("Selesai", key=f"btn_done_kb_inhal_{r['id']}", type="primary"):
+                                database.update_inhal_status(r["id"], "Selesai")
+                                st.toast(f"✓ Inhal '{r['student_name']}' selesai.")
+                                st.rerun()
+                    with bc2:
+                        if st.button("Batalkan", key=f"btn_canc_kb_inhal_{r['id']}", type="secondary"):
+                            try:
+                                database.update_inhal_status(r["id"], "Dibatalkan")
+                                st.toast(f"✓ Jadwal inhal untuk '{r['student_name']}' dibatalkan.")
+                                st.rerun()
+                            except Exception as e:
+                                st.error(f"Gagal membatalkan inhal: {e}")
+
+
+# =============================================================================
+# 3I. KONTEN UTAMA: PUSAT LAPORAN & EXPORT EXCEL / CSV (TAGIHAN, SISWA, TUTOR, JADWAL)
+# =============================================================================
+elif menu == "Laporan":
+    rep_students, rep_tutors, rep_programs, rep_groups, rep_schedules, rep_inhal, rep_bills = [], [], [], [], [], [], []
+    rep_stats = {"lunas": 0, "belum_lunas": 0, "menunggak": 0}
+    rep_err = None
+    try:
+        rep_students = database.get_students()
+        rep_tutors = database.get_tutors()
+        rep_programs = database.get_programs()
+        rep_groups = database.get_study_groups()
+        rep_schedules = database.get_all_schedules()
+        rep_inhal = database.get_inhal_schedules()
+        bill_sum = database.get_billing_summary()
+        rep_bills = bill_sum.get("bills", [])
+        rep_stats = bill_sum.get("stats", rep_stats)
+    except Exception as e:
+        rep_err = e
+
+    today_tag = datetime.now(timezone(timedelta(hours=7))).strftime("%Y%m%d")
+
+    lh1, lh2 = st.columns([3.3, 1.7])
+    with lh1:
+        st.markdown("""
+            <div class="top-header" style="margin-bottom: 6px;">
+                <div>
+                    <h1 class="page-title">Pusat Laporan &amp; Export Data</h1>
+                    <p class="page-subtitle">Tarik laporan Tagihan Siswa, Data Siswa, Data Tutor, serta Jadwal Belajar (Reguler &amp; Pengganti) dalam format Excel (.xlsx) dan CSV.</p>
+                </div>
+            </div>
+        """, unsafe_allow_html=True)
+    with lh2:
+        st.markdown('<div style="height: 14px;"></div>', unsafe_allow_html=True)
+        st.download_button(
+            "📦 Download Semua Laporan (.xlsx)",
+            data=report_utils.export_all_reports_excel(
+                rep_students,
+                rep_tutors,
+                rep_schedules,
+                rep_inhal,
+                rep_bills,
+                study_groups=rep_groups,
+            ),
+            file_name=f"Laporan_Lengkap_Optimatika_{today_tag}.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            type="primary",
+            use_container_width=True,
+            key="dl_all_reports_xlsx",
+        )
+
+    if rep_err is not None:
+        st.error(f"Gagal memuat data laporan dari Neon PostgreSQL: {rep_err}")
+
+    tab_lap_tagihan, tab_lap_siswa, tab_lap_tutor, tab_lap_jadwal = st.tabs([
+        f"🧾 Tagihan Siswa ({len(rep_bills)})",
+        f"👨‍🎓 Data Siswa ({len(rep_students)})",
+        f"👨‍🏫 Data Tutor ({len(rep_tutors)})",
+        f"📅 Jadwal Belajar ({len(rep_schedules)} + {len(rep_inhal)} Inhal)",
+    ])
+
+    # -------------------------------------------------------------------------
+    # TAB 1: LAPORAN TAGIHAN & PEMBAYARAN SISWA
+    # -------------------------------------------------------------------------
+    with tab_lap_tagihan:
+        with st.container(border=True):
+            st.markdown('<div class="card-heading">Filter Laporan Tagihan &amp; Pembayaran</div>', unsafe_allow_html=True)
+            avail_periods = sorted({str(b.get("period") or "-") for b in rep_bills if b.get("period")})
+            avail_bill_progs = sorted({str(b.get("program_name") or "-") for b in rep_bills if b.get("program_name")})
+
+            fc1, fc2, fc3 = st.columns(3)
+            with fc1:
+                f_bill_period = st.selectbox("Periode", ["Semua Periode"] + avail_periods, key="rep_bill_period")
+            with fc2:
+                f_bill_status = st.selectbox("Status Pembayaran", ["Semua Status", "Lunas", "Belum lunas", "Menunggak"], key="rep_bill_status")
+            with fc3:
+                f_bill_prog = st.selectbox("Program", ["Semua Program"] + avail_bill_progs, key="rep_bill_prog")
+
+        filtered_bills = [
+            b for b in rep_bills
+            if (f_bill_period == "Semua Periode" or str(b.get("period") or "") == f_bill_period)
+            and (f_bill_status == "Semua Status" or str(b.get("status") or "").lower() == f_bill_status.lower())
+            and (f_bill_prog == "Semua Program" or str(b.get("program_name") or "") == f_bill_prog)
+        ]
+
+        tot_bill_amt = sum(int(b.get("total_amount") or 0) for b in filtered_bills)
+        tot_bill_paid = sum(int(b.get("paid_amount") or 0) for b in filtered_bills)
+        tot_bill_rem = sum(int(b.get("remaining_amount") or 0) for b in filtered_bills)
+
+        bk1, bk2, bk3, bk4 = st.columns(4)
+        with bk1:
+            st.metric("Jumlah Tagihan", f"{len(filtered_bills)}")
+        with bk2:
+            st.metric("Total Tagihan", database.format_rupiah(tot_bill_amt))
+        with bk3:
+            st.metric("Total Masuk", database.format_rupiah(tot_bill_paid))
+        with bk4:
+            st.metric("Total Sisa", database.format_rupiah(tot_bill_rem))
+
+        dl_b1, dl_b2, _ = st.columns([2, 2, 4])
+        with dl_b1:
+            st.download_button(
+                "📥 Download Excel (.xlsx)",
+                data=report_utils.export_bills_excel(filtered_bills, title_period=f_bill_period),
+                file_name=f"Laporan_Tagihan_{f_bill_period.replace(' ', '_')}_{today_tag}.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                type="primary",
+                use_container_width=True,
+                key="rep_dl_bill_xlsx",
+            )
+        with dl_b2:
+            st.download_button(
+                "📄 Download CSV (.csv)",
+                data=report_utils.export_bills_csv(filtered_bills),
+                file_name=f"Laporan_Tagihan_{f_bill_period.replace(' ', '_')}_{today_tag}.csv",
+                mime="text/csv",
+                use_container_width=True,
+                key="rep_dl_bill_csv",
+            )
+
+        with st.container(border=True):
+            bill_sheet = report_utils.build_bills_sheet(filtered_bills, title_period=f_bill_period)
+            if not bill_sheet["rows"]:
+                st.info("Tidak ada data tagihan sesuai filter yang dipilih.")
+            else:
+                bill_preview = [dict(zip(bill_sheet["headers"], r)) for r in bill_sheet["rows"]]
+                st.dataframe(bill_preview, use_container_width=True, hide_index=True)
+
+    # -------------------------------------------------------------------------
+    # TAB 2: LAPORAN DATA SISWA
+    # -------------------------------------------------------------------------
+    with tab_lap_siswa:
+        with st.container(border=True):
+            st.markdown('<div class="card-heading">Filter Laporan Data Siswa</div>', unsafe_allow_html=True)
+            avail_stu_progs = sorted({str(s.get("program_name") or "Belum terdaftar") for s in rep_students})
+            sc1, sc2, sc3 = st.columns(3)
+            with sc1:
+                f_stu_lvl = st.selectbox("Jenjang", ["Semua Jenjang", "SD", "SMP", "SMA"], key="rep_stu_lvl")
+            with sc2:
+                f_stu_prog = st.selectbox("Program Belajar", ["Semua Program"] + avail_stu_progs, key="rep_stu_prog")
+            with sc3:
+                f_stu_status = st.selectbox("Status Siswa", ["Semua Status", "Aktif", "Nonaktif"], key="rep_stu_status")
+
+        filtered_students = [
+            s for s in rep_students
+            if (f_stu_lvl == "Semua Jenjang" or str(s.get("level") or "").upper() == f_stu_lvl)
+            and (f_stu_prog == "Semua Program" or str(s.get("program_name") or "Belum terdaftar") == f_stu_prog)
+            and (f_stu_status == "Semua Status" or str(s.get("status") or "Aktif").lower() == f_stu_status.lower())
+        ]
+
+        sk1, sk2, sk3, sk4 = st.columns(4)
+        with sk1:
+            st.metric("Total Siswa", len(filtered_students))
+        with sk2:
+            st.metric("SD", sum(1 for s in filtered_students if str(s.get("level") or "").upper() == "SD"))
+        with sk3:
+            st.metric("SMP", sum(1 for s in filtered_students if str(s.get("level") or "").upper() == "SMP"))
+        with sk4:
+            st.metric("SMA", sum(1 for s in filtered_students if str(s.get("level") or "").upper() == "SMA"))
+
+        stu_sub = f"Filter: {f_stu_lvl} | {f_stu_prog} | {f_stu_status}"
+        dl_s1, dl_s2, _ = st.columns([2, 2, 4])
+        with dl_s1:
+            st.download_button(
+                "📥 Download Excel (.xlsx)",
+                data=report_utils.export_students_excel(filtered_students, study_groups=rep_groups, subtitle=stu_sub),
+                file_name=f"Laporan_Data_Siswa_{today_tag}.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                type="primary",
+                use_container_width=True,
+                key="rep_dl_stu_xlsx",
+            )
+        with dl_s2:
+            st.download_button(
+                "📄 Download CSV (.csv)",
+                data=report_utils.export_students_csv(filtered_students, study_groups=rep_groups),
+                file_name=f"Laporan_Data_Siswa_{today_tag}.csv",
+                mime="text/csv",
+                use_container_width=True,
+                key="rep_dl_stu_csv",
+            )
+
+        with st.container(border=True):
+            stu_sheet = report_utils.build_students_sheet(filtered_students, study_groups=rep_groups, subtitle=stu_sub)
+            if not stu_sheet["rows"]:
+                st.info("Tidak ada data siswa sesuai filter yang dipilih.")
+            else:
+                stu_preview = [dict(zip(stu_sheet["headers"], r)) for r in stu_sheet["rows"]]
+                st.dataframe(stu_preview, use_container_width=True, hide_index=True)
+
+    # -------------------------------------------------------------------------
+    # TAB 3: LAPORAN DATA TUTOR
+    # -------------------------------------------------------------------------
+    with tab_lap_tutor:
+        with st.container(border=True):
+            st.markdown('<div class="card-heading">Filter Laporan Data Tutor</div>', unsafe_allow_html=True)
+            avail_specs = sorted({str(t.get("specialty") or "-") for t in rep_tutors if t.get("specialty")})
+            tc1, tc2 = st.columns(2)
+            with tc1:
+                f_tut_status = st.selectbox("Status Tutor", ["Semua Status", "Aktif", "Nonaktif"], key="rep_tut_status")
+            with tc2:
+                f_tut_spec = st.selectbox("Mata Pelajaran / Bidang", ["Semua Bidang"] + avail_specs, key="rep_tut_spec")
+
+        filtered_tutors = [
+            t for t in rep_tutors
+            if (f_tut_status == "Semua Status" or str(t.get("status") or "Aktif").lower() == f_tut_status.lower())
+            and (f_tut_spec == "Semua Bidang" or str(t.get("specialty") or "-") == f_tut_spec)
+        ]
+
+        tk1, tk2, tk3 = st.columns(3)
+        with tk1:
+            st.metric("Total Tutor", len(filtered_tutors))
+        with tk2:
+            st.metric("Tutor Aktif", sum(1 for t in filtered_tutors if str(t.get("status") or "Aktif").lower() == "aktif"))
+        with tk3:
+            filtered_tid_set = {t["id"] for t in filtered_tutors}
+            st.metric("Total Jadwal Mengajar", sum(1 for sc in rep_schedules if sc.get("tutor_id") in filtered_tid_set))
+
+        tut_sub = f"Filter: {f_tut_status} | {f_tut_spec}"
+        dl_t1, dl_t2, _ = st.columns([2, 2, 4])
+        with dl_t1:
+            st.download_button(
+                "📥 Download Excel (.xlsx)",
+                data=report_utils.export_tutors_excel(filtered_tutors, schedules=rep_schedules, subtitle=tut_sub),
+                file_name=f"Laporan_Data_Tutor_{today_tag}.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                type="primary",
+                use_container_width=True,
+                key="rep_dl_tut_xlsx",
+            )
+        with dl_t2:
+            st.download_button(
+                "📄 Download CSV (.csv)",
+                data=report_utils.export_tutors_csv(filtered_tutors, schedules=rep_schedules),
+                file_name=f"Laporan_Data_Tutor_{today_tag}.csv",
+                mime="text/csv",
+                use_container_width=True,
+                key="rep_dl_tut_csv",
+            )
+
+        with st.container(border=True):
+            tut_sheet = report_utils.build_tutors_sheet(filtered_tutors, schedules=rep_schedules, subtitle=tut_sub)
+            if not tut_sheet["rows"]:
+                st.info("Tidak ada data tutor sesuai filter yang dipilih.")
+            else:
+                tut_preview = [dict(zip(tut_sheet["headers"], r)) for r in tut_sheet["rows"]]
+                st.dataframe(tut_preview, use_container_width=True, hide_index=True)
+
+    # -------------------------------------------------------------------------
+    # TAB 4: LAPORAN DATA JADWAL (REGULER & PENGGANTI/INHAL)
+    # -------------------------------------------------------------------------
+    with tab_lap_jadwal:
+        with st.container(border=True):
+            st.markdown('<div class="card-heading">Filter Laporan Jadwal Belajar</div>', unsafe_allow_html=True)
+            avail_sched_tutors = sorted({str(sc.get("tutor_name") or "-") for sc in rep_schedules if sc.get("tutor_name")})
+            avail_sched_rooms = sorted({str(sc.get("room_name") or "-") for sc in rep_schedules if sc.get("room_name")})
+            jc1, jc2, jc3 = st.columns(3)
+            with jc1:
+                f_sch_day = st.selectbox("Hari", ["Semua Hari"] + list(database.ALLOWED_SCHEDULE_DAYS), key="rep_sch_day")
+            with jc2:
+                f_sch_tutor = st.selectbox("Tutor", ["Semua Tutor"] + avail_sched_tutors, key="rep_sch_tutor")
+            with jc3:
+                f_sch_room = st.selectbox("Ruang Belajar", ["Semua Ruang"] + avail_sched_rooms, key="rep_sch_room")
+
+        filtered_scheds = [
+            sc for sc in rep_schedules
+            if (f_sch_day == "Semua Hari" or str(sc.get("day") or "").lower() == f_sch_day.lower())
+            and (f_sch_tutor == "Semua Tutor" or str(sc.get("tutor_name") or "-") == f_sch_tutor)
+            and (f_sch_room == "Semua Ruang" or str(sc.get("room_name") or "-") == f_sch_room)
+        ]
+        filtered_inhal = [
+            ih for ih in rep_inhal
+            if (f_sch_day == "Semua Hari" or str(ih.get("replacement_day") or "").lower() == f_sch_day.lower())
+            and (f_sch_tutor == "Semua Tutor" or str(ih.get("tutor_name") or "-") == f_sch_tutor)
+            and (f_sch_room == "Semua Ruang" or str(ih.get("room_name") or "-") == f_sch_room)
+        ]
+
+        jk1, jk2, jk3 = st.columns(3)
+        with jk1:
+            st.metric("Jadwal Reguler", len(filtered_scheds))
+        with jk2:
+            st.metric("Jadwal Pengganti (Inhal)", len(filtered_inhal))
+        with jk3:
+            st.metric("Inhal Aktif (Terjadwal)", sum(1 for ih in filtered_inhal if ih.get("status") == "Terjadwal"))
+
+        sch_sub = f"Filter: {f_sch_day} | {f_sch_tutor} | {f_sch_room}"
+        dl_j1, dl_j2, dl_j3 = st.columns([2.2, 2.0, 2.0])
+        with dl_j1:
+            st.download_button(
+                "📥 Download Excel (Reguler + Inhal)",
+                data=report_utils.export_schedules_excel(filtered_scheds, inhal_schedules=filtered_inhal, subtitle=sch_sub),
+                file_name=f"Laporan_Jadwal_Optimatika_{today_tag}.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                type="primary",
+                use_container_width=True,
+                key="rep_dl_sch_xlsx",
+            )
+        with dl_j2:
+            st.download_button(
+                "📄 CSV Jadwal Reguler",
+                data=report_utils.export_schedules_csv(filtered_scheds),
+                file_name=f"Laporan_Jadwal_Reguler_{today_tag}.csv",
+                mime="text/csv",
+                use_container_width=True,
+                key="rep_dl_sch_csv",
+            )
+        with dl_j3:
+            st.download_button(
+                "📄 CSV Jadwal Pengganti",
+                data=report_utils.export_inhal_csv(filtered_inhal),
+                file_name=f"Laporan_Jadwal_Pengganti_{today_tag}.csv",
+                mime="text/csv",
+                use_container_width=True,
+                key="rep_dl_inhal_csv",
+            )
+
+        with st.container(border=True):
+            st.markdown('<div class="card-heading">Preview Jadwal Reguler</div>', unsafe_allow_html=True)
+            sch_sheet = report_utils.build_schedules_sheet(filtered_scheds, subtitle=sch_sub)
+            if not sch_sheet["rows"]:
+                st.info("Tidak ada jadwal reguler sesuai filter.")
+            else:
+                st.dataframe([dict(zip(sch_sheet["headers"], r)) for r in sch_sheet["rows"]], use_container_width=True, hide_index=True)
+
+        with st.container(border=True):
+            st.markdown('<div class="card-heading">Preview Jadwal Pengganti (Siswa Berhalangan / Inhal)</div>', unsafe_allow_html=True)
+            ih_sheet = report_utils.build_inhal_sheet(filtered_inhal, subtitle=sch_sub)
+            if not ih_sheet["rows"]:
+                st.info("Tidak ada jadwal pengganti (inhal) sesuai filter.")
+            else:
+                st.dataframe([dict(zip(ih_sheet["headers"], r)) for r in ih_sheet["rows"]], use_container_width=True, hide_index=True)
 
 
 # =============================================================================

@@ -1558,6 +1558,419 @@ def remove_study_group_member(member_row_id):
 
 
 # =============================================================================
+# 2C3. FUNGSI JADWAL PENGGANTI / INHAL SISWA BERHALANGAN (CRUD NEON)
+# =============================================================================
+
+_INHAL_DDL_LOCK = threading.Lock()
+ALLOWED_INHAL_STATUSES = ("Terjadwal", "Selesai", "Dibatalkan")
+
+
+def _ensure_inhal_table(conn):
+    """Memastikan tabel inhal_schedules tersedia di Neon PostgreSQL."""
+    with _INHAL_DDL_LOCK:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS inhal_schedules (
+                    id SERIAL PRIMARY KEY,
+                    student_id INTEGER REFERENCES students(id) ON DELETE CASCADE,
+                    program_id INTEGER REFERENCES programs(id) ON DELETE SET NULL,
+                    tutor_id INTEGER REFERENCES tutors(id) ON DELETE SET NULL,
+                    room_id INTEGER REFERENCES rooms(id) ON DELETE SET NULL,
+                    target_group_id INTEGER REFERENCES study_groups(id) ON DELETE SET NULL,
+                    absent_date DATE,
+                    absent_day VARCHAR(20) NOT NULL,
+                    reason VARCHAR(100) DEFAULT 'Berhalangan',
+                    replacement_date DATE,
+                    replacement_day VARCHAR(20) NOT NULL,
+                    start_time VARCHAR(10) NOT NULL,
+                    end_time VARCHAR(10) NOT NULL,
+                    mode VARCHAR(30) DEFAULT 'Jadwal Baru',
+                    status VARCHAR(30) DEFAULT 'Terjadwal',
+                    notes TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+                """
+            )
+        conn.commit()
+
+
+def _normalize_time_hhmm(time_str):
+    """Menormalisasi input jam menjadi format HH:MM (24 jam) dan memvalidasinya."""
+    clean = str(time_str or "").strip().replace(".", ":")
+    m = re.match(r'^(\d{1,2}):(\d{2})$', clean)
+    if not m:
+        raise ValueError("Format jam harus HH:MM, contoh 15:00.")
+    hh, mm = int(m.group(1)), int(m.group(2))
+    if hh < 0 or hh > 23 or mm < 0 or mm > 59:
+        raise ValueError("Jam atau menit tidak valid (gunakan format 00:00 s/d 23:59).")
+    return f"{hh:02d}:{mm:02d}"
+
+
+def get_inhal_schedules(status=None):
+    """Mengambil seluruh daftar jadwal pengganti (inhal) siswa berhalangan dari Neon PostgreSQL."""
+    conn = create_new_connection()
+    try:
+        _ensure_inhal_table(conn)
+        where_clause = "WHERE LOWER(TRIM(COALESCE(ih.status, 'Terjadwal'))) = LOWER(TRIM(%s))" if status else ""
+        params = (status,) if status else ()
+        query = f"""
+            SELECT
+                ih.id,
+                ih.student_id,
+                COALESCE(st.name, '-') AS student_name,
+                COALESCE(st.level, '-') AS student_level,
+                COALESCE(st.nis, '') AS student_nis,
+                COALESCE(st.phone, '') AS guardian_phone,
+                ih.program_id,
+                COALESCE(p.name, '-') AS program_name,
+                ih.tutor_id,
+                COALESCE(t.name, '-') AS tutor_name,
+                ih.room_id,
+                COALESCE(r.name, '-') AS room_name,
+                ih.target_group_id,
+                COALESCE(sg.name, '-') AS target_group_name,
+                ih.absent_date,
+                ih.absent_day,
+                COALESCE(ih.reason, 'Berhalangan') AS reason,
+                ih.replacement_date,
+                ih.replacement_day,
+                ih.start_time,
+                ih.end_time,
+                COALESCE(ih.mode, 'Jadwal Baru') AS mode,
+                COALESCE(ih.status, 'Terjadwal') AS status,
+                COALESCE(ih.notes, '') AS notes,
+                ih.created_at
+            FROM inhal_schedules ih
+            LEFT JOIN students st ON ih.student_id = st.id
+            LEFT JOIN programs p ON ih.program_id = p.id
+            LEFT JOIN tutors t ON ih.tutor_id = t.id
+            LEFT JOIN rooms r ON ih.room_id = r.id
+            LEFT JOIN study_groups sg ON ih.target_group_id = sg.id
+            {where_clause}
+            ORDER BY
+                CASE COALESCE(ih.status, 'Terjadwal')
+                    WHEN 'Terjadwal' THEN 1
+                    WHEN 'Selesai' THEN 2
+                    ELSE 3
+                END,
+                ih.replacement_date DESC NULLS LAST,
+                ih.id DESC;
+        """
+        if PSYCOPG_V3:
+            with conn.cursor(row_factory=dict_row) as cur:
+                cur.execute(query, params)
+                rows = list(cur.fetchall())
+        else:
+            with conn.cursor(cursor_factory=psycopg.extras.RealDictCursor) as cur:
+                cur.execute(query, params)
+                rows = [dict(r) for r in cur.fetchall()]
+    finally:
+        conn.close()
+
+    for r in rows:
+        abs_dt = _parse_date_only(r.get("absent_date"))
+        rep_dt = _parse_date_only(r.get("replacement_date"))
+        r["absent_date"] = abs_dt.isoformat() if abs_dt else ""
+        r["absent_date_str"] = abs_dt.strftime("%d/%m/%Y") if abs_dt else "-"
+        r["replacement_date"] = rep_dt.isoformat() if rep_dt else ""
+        r["replacement_date_str"] = rep_dt.strftime("%d/%m/%Y") if rep_dt else "-"
+    return rows
+
+
+def get_group_inhal_counts(replacement_day=None, replacement_date=None):
+    """Menghitung jumlah siswa inhal aktif (Terjadwal) per target_group_id."""
+    conn = create_new_connection()
+    try:
+        _ensure_inhal_table(conn)
+        rep_dt = _parse_date_only(replacement_date)
+        clauses = ["target_group_id IS NOT NULL", "COALESCE(status, 'Terjadwal') = 'Terjadwal'"]
+        params = []
+        if replacement_day:
+            clauses.append("LOWER(TRIM(replacement_day)) = LOWER(TRIM(%s))")
+            params.append(str(replacement_day).strip())
+        if rep_dt:
+            clauses.append("(replacement_date IS NULL OR replacement_date = %s)")
+            params.append(rep_dt)
+
+        query = f"""
+            SELECT target_group_id, COUNT(*)
+            FROM inhal_schedules
+            WHERE {' AND '.join(clauses)}
+            GROUP BY target_group_id;
+        """
+        with conn.cursor() as cur:
+            cur.execute(query, tuple(params))
+            return {int(row[0]): int(row[1]) for row in cur.fetchall() if row[0] is not None}
+    finally:
+        conn.close()
+
+
+def _check_inhal_conflict(cur, replacement_day, start_time, end_time, room_id=None, tutor_id=None, replacement_date=None, exclude_inhal_id=None):
+    """Memeriksa bentrok antar jadwal pengganti mandiri yang masih berstatus Terjadwal."""
+    rep_dt = _parse_date_only(replacement_date)
+    date_filter = "AND (ih.replacement_date IS NULL OR ih.replacement_date = %s)" if rep_dt else ""
+
+    if room_id:
+        q_room = f"""
+            SELECT COALESCE(r.name, 'Ruang'), ih.start_time, ih.end_time, COALESCE(st.name, 'Siswa')
+            FROM inhal_schedules ih
+            LEFT JOIN rooms r ON ih.room_id = r.id
+            LEFT JOIN students st ON ih.student_id = st.id
+            WHERE COALESCE(ih.status, 'Terjadwal') = 'Terjadwal'
+              AND COALESCE(ih.mode, 'Jadwal Baru') = 'Jadwal Baru'
+              AND LOWER(ih.replacement_day) = LOWER(%s)
+              AND ih.room_id = %s
+              AND ih.start_time < %s
+              AND %s < ih.end_time
+              {date_filter}
+        """
+        params = [replacement_day, int(room_id), end_time, start_time]
+        if rep_dt:
+            params.append(rep_dt)
+        if exclude_inhal_id:
+            q_room += " AND ih.id != %s"
+            params.append(int(exclude_inhal_id))
+        q_room += " LIMIT 1;"
+        cur.execute(q_room, tuple(params))
+        hit = cur.fetchone()
+        if hit:
+            raise ValueError(
+                f"RUANG BENTROK (JADWAL PENGGANTI)! {hit[0]} sudah dijadwalkan untuk kelas pengganti {hit[3]} "
+                f"pada hari {replacement_day} pukul {hit[1]}–{hit[2]}."
+            )
+
+    if tutor_id:
+        q_tutor = f"""
+            SELECT COALESCE(t.name, 'Tutor'), ih.start_time, ih.end_time, COALESCE(r.name, 'Ruang')
+            FROM inhal_schedules ih
+            LEFT JOIN tutors t ON ih.tutor_id = t.id
+            LEFT JOIN rooms r ON ih.room_id = r.id
+            WHERE COALESCE(ih.status, 'Terjadwal') = 'Terjadwal'
+              AND COALESCE(ih.mode, 'Jadwal Baru') = 'Jadwal Baru'
+              AND LOWER(ih.replacement_day) = LOWER(%s)
+              AND ih.tutor_id = %s
+              AND ih.start_time < %s
+              AND %s < ih.end_time
+              {date_filter}
+        """
+        params = [replacement_day, int(tutor_id), end_time, start_time]
+        if rep_dt:
+            params.append(rep_dt)
+        if exclude_inhal_id:
+            q_tutor += " AND ih.id != %s"
+            params.append(int(exclude_inhal_id))
+        q_tutor += " LIMIT 1;"
+        cur.execute(q_tutor, tuple(params))
+        hit = cur.fetchone()
+        if hit:
+            raise ValueError(
+                f"TUTOR BENTROK (JADWAL PENGGANTI)! {hit[0]} sudah memiliki kelas pengganti di {hit[3]} "
+                f"pada hari {replacement_day} pukul {hit[1]}–{hit[2]}."
+            )
+
+
+def add_inhal_schedule(
+    student_id,
+    program_id=None,
+    absent_day="Senin",
+    replacement_day="Selasa",
+    start_time="15:00",
+    end_time="16:30",
+    room_id=None,
+    tutor_id=None,
+    target_group_id=None,
+    absent_date=None,
+    replacement_date=None,
+    reason="Berhalangan",
+    mode="Jadwal Baru",
+    notes=None,
+):
+    """Membuat jadwal pengganti (inhal) baru untuk siswa yang berhalangan hadir dan menyimpannya ke Neon."""
+    if not student_id:
+        raise ValueError("Siswa wajib dipilih.")
+
+    valid_absent_day = _validate_schedule_day(absent_day)
+    valid_repl_day = _validate_schedule_day(replacement_day)
+    start_clean = _normalize_time_hhmm(start_time)
+    end_clean = _normalize_time_hhmm(end_time)
+    if start_clean >= end_clean:
+        raise ValueError("Jam selesai harus lebih akhir dari jam mulai.")
+
+    abs_dt = _parse_date_only(absent_date)
+    rep_dt = _parse_date_only(replacement_date)
+    clean_mode = "Gabung Kelompok" if str(mode or "").strip().lower() == "gabung kelompok" else "Jadwal Baru"
+    clean_reason = str(reason or "Berhalangan").strip() or "Berhalangan"
+    clean_notes = str(notes or "").strip()
+
+    conn = create_new_connection()
+    try:
+        _ensure_study_group_tables(conn)
+        _ensure_inhal_table(conn)
+        with conn.cursor() as cur:
+            cur.execute("SELECT id, name, program_id FROM students WHERE id = %s;", (int(student_id),))
+            srow = cur.fetchone()
+            if not srow:
+                raise ValueError("Data siswa tidak ditemukan di database.")
+            resolved_prog_id = int(program_id) if program_id else srow[2]
+
+            resolved_group_id = int(target_group_id) if target_group_id else None
+            resolved_tutor_id = int(tutor_id) if tutor_id else None
+            resolved_room_id = int(room_id) if room_id else None
+
+            if clean_mode == "Gabung Kelompok":
+                if not resolved_group_id:
+                    raise ValueError("Kelompok belajar tujuan wajib dipilih untuk mode Gabung Kelompok.")
+                base, siblings = _get_group_sibling_rows(cur, resolved_group_id)
+                if not base:
+                    raise ValueError("Kelompok belajar tujuan tidak ditemukan.")
+                g_name, g_prog_id, g_tutor_id, g_room_id = base
+                resolved_prog_id = resolved_prog_id or g_prog_id
+                resolved_tutor_id = resolved_tutor_id or g_tutor_id
+                resolved_room_id = resolved_room_id or g_room_id
+                sibling_ids = [r[0] for r in siblings]
+                capacity = int(siblings[0][2] or 5)
+                regular_count = sum(1 for r in siblings if r[1] is not None)
+
+                # Cek apakah siswa memang anggota reguler kelompok yang sama
+                if any(r[1] == int(student_id) for r in siblings):
+                    raise ValueError(
+                        f"Siswa '{srow[1]}' sudah menjadi anggota reguler di '{g_name}'. "
+                        "Pilih kelompok lain atau gunakan mode 'Jadwal Baru'."
+                    )
+
+                # Cek kuota: anggota reguler + siswa inhal aktif pada kelompok & hari/tanggal yang sama
+                inhal_cnt_query = """
+                    SELECT COUNT(*)
+                    FROM inhal_schedules
+                    WHERE target_group_id = ANY(%s)
+                      AND COALESCE(status, 'Terjadwal') = 'Terjadwal'
+                      AND LOWER(TRIM(replacement_day)) = LOWER(TRIM(%s))
+                """
+                cnt_params = [sibling_ids, valid_repl_day]
+                if rep_dt:
+                    inhal_cnt_query += " AND (replacement_date IS NULL OR replacement_date = %s)"
+                    cnt_params.append(rep_dt)
+                cur.execute(inhal_cnt_query + ";", tuple(cnt_params))
+                active_inhal_cnt = int(cur.fetchone()[0] or 0)
+
+                if regular_count + active_inhal_cnt >= capacity:
+                    raise ValueError(
+                        f"Kuota kelompok '{g_name}' pada hari {valid_repl_day} sudah penuh "
+                        f"({regular_count} reguler + {active_inhal_cnt} inhal / kapasitas {capacity})."
+                    )
+            else:
+                if not resolved_prog_id or not resolved_tutor_id or not resolved_room_id:
+                    raise ValueError("Program, Tutor, dan Ruang Belajar wajib dipilih untuk membuat jadwal pengganti baru.")
+                _check_tutor_specialty(cur, resolved_prog_id, resolved_tutor_id)
+                _check_schedule_conflict(
+                    cur,
+                    valid_repl_day,
+                    start_clean,
+                    end_clean,
+                    room_id=resolved_room_id,
+                    tutor_id=resolved_tutor_id,
+                )
+                _check_inhal_conflict(
+                    cur,
+                    valid_repl_day,
+                    start_clean,
+                    end_clean,
+                    room_id=resolved_room_id,
+                    tutor_id=resolved_tutor_id,
+                    replacement_date=rep_dt,
+                )
+
+            # Cegah siswa yang sama ter-double-booking di hari & jam pengganti yang sama
+            dup_query = """
+                SELECT id FROM inhal_schedules
+                WHERE student_id = %s
+                  AND COALESCE(status, 'Terjadwal') = 'Terjadwal'
+                  AND LOWER(TRIM(replacement_day)) = LOWER(TRIM(%s))
+                  AND start_time < %s
+                  AND %s < end_time
+            """
+            dup_params = [int(student_id), valid_repl_day, end_clean, start_clean]
+            if rep_dt:
+                dup_query += " AND (replacement_date IS NULL OR replacement_date = %s)"
+                dup_params.append(rep_dt)
+            cur.execute(dup_query + " LIMIT 1;", tuple(dup_params))
+            if cur.fetchone():
+                raise ValueError(
+                    f"Siswa '{srow[1]}' sudah memiliki jadwal pengganti aktif pada hari {valid_repl_day} "
+                    f"pukul {start_clean}–{end_clean}."
+                )
+
+            cur.execute(
+                """
+                INSERT INTO inhal_schedules (
+                    student_id, program_id, tutor_id, room_id, target_group_id,
+                    absent_date, absent_day, reason, replacement_date, replacement_day,
+                    start_time, end_time, mode, status, notes
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'Terjadwal', %s)
+                RETURNING id;
+                """,
+                (
+                    int(student_id),
+                    resolved_prog_id,
+                    resolved_tutor_id,
+                    resolved_room_id,
+                    resolved_group_id,
+                    abs_dt,
+                    valid_absent_day,
+                    clean_reason,
+                    rep_dt,
+                    valid_repl_day,
+                    start_clean,
+                    end_clean,
+                    clean_mode,
+                    clean_notes,
+                ),
+            )
+            new_id = cur.fetchone()[0]
+        conn.commit()
+        return new_id
+    finally:
+        conn.close()
+
+
+def update_inhal_status(inhal_id, status):
+    """Memperbarui status jadwal pengganti (Terjadwal / Selesai / Dibatalkan) di Neon."""
+    if not inhal_id:
+        raise ValueError("ID jadwal pengganti wajib diisi.")
+    clean_status = str(status or "").strip()
+    if clean_status not in ALLOWED_INHAL_STATUSES:
+        raise ValueError(f"Status harus salah satu dari: {', '.join(ALLOWED_INHAL_STATUSES)}.")
+    conn = create_new_connection()
+    try:
+        _ensure_inhal_table(conn)
+        with conn.cursor() as cur:
+            cur.execute("UPDATE inhal_schedules SET status = %s WHERE id = %s;", (clean_status, int(inhal_id)))
+            updated = cur.rowcount > 0
+        conn.commit()
+        return updated
+    finally:
+        conn.close()
+
+
+def delete_inhal_schedule(inhal_id):
+    """Menghapus data jadwal pengganti dari Neon PostgreSQL."""
+    if not inhal_id:
+        raise ValueError("ID jadwal pengganti wajib diisi.")
+    conn = create_new_connection()
+    try:
+        _ensure_inhal_table(conn)
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM inhal_schedules WHERE id = %s;", (int(inhal_id),))
+            deleted = cur.rowcount > 0
+        conn.commit()
+        return deleted
+    finally:
+        conn.close()
+
+
+# =============================================================================
 # 2D. FUNGSI PENGELOLAAN DATA TAGIHAN & PEMBAYARAN (CRUD)
 # =============================================================================
 

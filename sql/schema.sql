@@ -117,6 +117,27 @@ CREATE TABLE IF NOT EXISTS attendances (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- 11. TABEL JADWAL PENGGANTI / INHAL (SISWA BERHALANGAN)
+CREATE TABLE IF NOT EXISTS inhal_schedules (
+    id SERIAL PRIMARY KEY,
+    student_id INTEGER REFERENCES students(id) ON DELETE CASCADE,
+    program_id INTEGER REFERENCES programs(id) ON DELETE SET NULL,
+    tutor_id INTEGER REFERENCES tutors(id) ON DELETE SET NULL,
+    room_id INTEGER REFERENCES rooms(id) ON DELETE SET NULL,
+    target_group_id INTEGER REFERENCES study_groups(id) ON DELETE SET NULL,
+    absent_date DATE,
+    absent_day VARCHAR(20) NOT NULL,
+    reason VARCHAR(100) DEFAULT 'Berhalangan',
+    replacement_date DATE,
+    replacement_day VARCHAR(20) NOT NULL,
+    start_time VARCHAR(10) NOT NULL,
+    end_time VARCHAR(10) NOT NULL,
+    mode VARCHAR(30) DEFAULT 'Jadwal Baru', -- Jadwal Baru / Gabung Kelompok
+    status VARCHAR(30) DEFAULT 'Terjadwal', -- Terjadwal / Selesai / Dibatalkan
+    notes TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 -- =======================================================
 -- DATA AWAL (SEED DATA PERSIS SEPERTI GAMBAR TAMPILAN)
 -- =======================================================
