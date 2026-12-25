@@ -59,10 +59,14 @@ CREATE TABLE IF NOT EXISTS study_groups (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
--- 6. TABEL JADWAL BELAJAR
+-- 6. TABEL JADWAL BELAJAR (mandiri, tidak wajib terikat ke study_groups)
 CREATE TABLE IF NOT EXISTS schedules (
     id SERIAL PRIMARY KEY,
-    study_group_id INTEGER REFERENCES study_groups(id) ON DELETE CASCADE,
+    study_group_id INTEGER REFERENCES study_groups(id) ON DELETE SET NULL,
+    group_name VARCHAR(150),
+    program_id INTEGER REFERENCES programs(id) ON DELETE SET NULL,
+    tutor_id INTEGER REFERENCES tutors(id) ON DELETE SET NULL,
+    room_id INTEGER REFERENCES rooms(id) ON DELETE SET NULL,
     day VARCHAR(20) NOT NULL, -- Senin, Selasa, Rabu, Kamis, Jumat
     start_time VARCHAR(10) NOT NULL, -- 15:30
     end_time VARCHAR(10) NOT NULL,   -- 17:00

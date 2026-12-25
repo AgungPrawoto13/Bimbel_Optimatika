@@ -362,6 +362,7 @@ def delete_room(identifier):
     """Menghapus ruang belajar beserta jadwal terkait berdasarkan ID atau Nama dari Neon PostgreSQL"""
     conn = create_new_connection()
     try:
+        _ensure_schedules_decoupled(conn)
         with conn.cursor() as cur:
             if isinstance(identifier, int) or (isinstance(identifier, str) and identifier.isdigit()):
                 cur.execute("SELECT id FROM rooms WHERE id = %s;", (int(identifier),))
@@ -372,8 +373,12 @@ def delete_room(identifier):
                 return False
             target_id = row[0]
             cur.execute(
-                "DELETE FROM schedules WHERE study_group_id IN (SELECT id FROM study_groups WHERE room_id = %s);",
-                (target_id,),
+                """
+                DELETE FROM schedules
+                WHERE room_id = %s
+                   OR study_group_id IN (SELECT id FROM study_groups WHERE room_id = %s);
+                """,
+                (target_id, target_id),
             )
             cur.execute("DELETE FROM rooms WHERE id = %s;", (target_id,))
             deleted = cur.rowcount > 0
@@ -429,31 +434,111 @@ def next_weekday_date(ref_date=None, target_day_name=None, min_offset_days=1):
     return cand
 
 
+_SCHEDULES_DECOUPLE_LOCK = threading.Lock()
+_SCHEDULES_DECOUPLED_DONE = False
+
+
+def _ensure_schedules_decoupled(conn):
+    """Memastikan tabel schedules memiliki kolom mandiri (group_name, program_id, tutor_id, room_id)
+    serta FK study_group_id menggunakan ON DELETE SET NULL agar jadwal tidak terikat ke study_groups."""
+    global _SCHEDULES_DECOUPLED_DONE
+    if _SCHEDULES_DECOUPLED_DONE:
+        return
+    with _SCHEDULES_DECOUPLE_LOCK:
+        if _SCHEDULES_DECOUPLED_DONE:
+            return
+        try:
+            with conn.cursor() as cur:
+                cur.execute("ALTER TABLE schedules ADD COLUMN IF NOT EXISTS group_name VARCHAR(150);")
+                cur.execute("ALTER TABLE schedules ADD COLUMN IF NOT EXISTS program_id INTEGER REFERENCES programs(id) ON DELETE SET NULL;")
+                cur.execute("ALTER TABLE schedules ADD COLUMN IF NOT EXISTS tutor_id INTEGER REFERENCES tutors(id) ON DELETE SET NULL;")
+                cur.execute("ALTER TABLE schedules ADD COLUMN IF NOT EXISTS room_id INTEGER REFERENCES rooms(id) ON DELETE SET NULL;")
+                cur.execute(
+                    """
+                    UPDATE schedules s
+                    SET
+                        group_name = COALESCE(s.group_name, sg.name),
+                        program_id = COALESCE(s.program_id, sg.program_id),
+                        tutor_id   = COALESCE(s.tutor_id, sg.tutor_id),
+                        room_id    = COALESCE(s.room_id, sg.room_id)
+                    FROM study_groups sg
+                    WHERE s.study_group_id = sg.id
+                      AND (
+                          s.group_name IS NULL
+                          OR s.program_id IS NULL
+                          OR s.tutor_id IS NULL
+                          OR s.room_id IS NULL
+                      );
+                    """
+                )
+                cur.execute(
+                    """
+                    DO $$
+                    DECLARE
+                        fk_name TEXT;
+                        fk_deltype CHAR;
+                    BEGIN
+                        SELECT c.conname, c.confdeltype INTO fk_name, fk_deltype
+                        FROM pg_constraint c
+                        JOIN pg_attribute a
+                          ON a.attrelid = c.conrelid AND a.attnum = ANY(c.conkey)
+                        WHERE c.conrelid = 'public.schedules'::regclass
+                          AND c.contype = 'f'
+                          AND a.attname = 'study_group_id'
+                        LIMIT 1;
+
+                        IF fk_name IS NOT NULL AND fk_deltype != 'n' THEN
+                            EXECUTE format('ALTER TABLE public.schedules DROP CONSTRAINT %I', fk_name);
+                            ALTER TABLE public.schedules
+                                ADD CONSTRAINT schedules_study_group_id_fkey
+                                FOREIGN KEY (study_group_id)
+                                REFERENCES public.study_groups(id)
+                                ON DELETE SET NULL;
+                        ELSIF fk_name IS NULL THEN
+                            ALTER TABLE public.schedules
+                                ADD CONSTRAINT schedules_study_group_id_fkey
+                                FOREIGN KEY (study_group_id)
+                                REFERENCES public.study_groups(id)
+                                ON DELETE SET NULL;
+                        END IF;
+                    END $$;
+                    """
+                )
+            conn.commit()
+            _SCHEDULES_DECOUPLED_DONE = True
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+
+
 def _fetch_schedules(room_id=None):
     """Helper terpadu mengambil jadwal kelas (semua ruang atau per room_id) dari Neon PostgreSQL."""
     conn = create_new_connection()
-    where_clause = "WHERE sg.room_id = %s" if room_id is not None else ""
+    _ensure_schedules_decoupled(conn)
+    where_clause = "WHERE COALESCE(s.room_id, sg.room_id) = %s" if room_id is not None else ""
     query = f"""
         SELECT
             s.id AS schedule_id,
             s.day,
             s.start_time,
             s.end_time,
-            sg.id AS study_group_id,
-            sg.name AS group_name,
-            sg.room_id,
-            sg.tutor_id,
-            sg.program_id,
+            s.study_group_id,
+            COALESCE(s.group_name, sg.name, p.name, '-') AS group_name,
+            COALESCE(s.room_id, sg.room_id) AS room_id,
+            COALESCE(s.tutor_id, sg.tutor_id) AS tutor_id,
+            COALESCE(s.program_id, sg.program_id) AS program_id,
             COALESCE(r.name, '-') AS room_name,
             COALESCE(t.name, '-') AS tutor_name,
             COALESCE(t.specialty, p.name, '-') AS subject_name,
-            COALESCE(p.name, sg.name, '-') AS program_name,
+            COALESCE(p.name, s.group_name, sg.name, '-') AS program_name,
             COALESCE(p.level, '-') AS program_level
         FROM schedules s
-        JOIN study_groups sg ON s.study_group_id = sg.id
-        LEFT JOIN rooms r ON sg.room_id = r.id
-        LEFT JOIN tutors t ON sg.tutor_id = t.id
-        LEFT JOIN programs p ON sg.program_id = p.id
+        LEFT JOIN study_groups sg ON s.study_group_id = sg.id
+        LEFT JOIN rooms r ON COALESCE(s.room_id, sg.room_id) = r.id
+        LEFT JOIN tutors t ON COALESCE(s.tutor_id, sg.tutor_id) = t.id
+        LEFT JOIN programs p ON COALESCE(s.program_id, sg.program_id) = p.id
         {where_clause}
         ORDER BY
             CASE s.day
@@ -1017,13 +1102,13 @@ def _check_schedule_conflict(cur, day, start_time, end_time, room_id=None, tutor
     """Memeriksa bentrok ruang maupun bentrok tutor pada hari yang sama dengan irisan jam."""
     if room_id:
         room_query = """
-            SELECT COALESCE(r.name, 'Ruang'), s.start_time, s.end_time, COALESCE(p.name, sg.name)
+            SELECT COALESCE(r.name, 'Ruang'), s.start_time, s.end_time, COALESCE(p.name, s.group_name, sg.name)
             FROM schedules s
-            JOIN study_groups sg ON s.study_group_id = sg.id
-            LEFT JOIN rooms r ON sg.room_id = r.id
-            LEFT JOIN programs p ON sg.program_id = p.id
+            LEFT JOIN study_groups sg ON s.study_group_id = sg.id
+            LEFT JOIN rooms r ON COALESCE(s.room_id, sg.room_id) = r.id
+            LEFT JOIN programs p ON COALESCE(s.program_id, sg.program_id) = p.id
             WHERE LOWER(s.day) = LOWER(%s)
-              AND sg.room_id = %s
+              AND COALESCE(s.room_id, sg.room_id) = %s
               AND s.start_time < %s
               AND %s < s.end_time
         """
@@ -1045,11 +1130,11 @@ def _check_schedule_conflict(cur, day, start_time, end_time, room_id=None, tutor
         tutor_query = """
             SELECT COALESCE(t.name, 'Tutor'), s.start_time, s.end_time, COALESCE(r.name, 'Ruang')
             FROM schedules s
-            JOIN study_groups sg ON s.study_group_id = sg.id
-            LEFT JOIN tutors t ON sg.tutor_id = t.id
-            LEFT JOIN rooms r ON sg.room_id = r.id
+            LEFT JOIN study_groups sg ON s.study_group_id = sg.id
+            LEFT JOIN tutors t ON COALESCE(s.tutor_id, sg.tutor_id) = t.id
+            LEFT JOIN rooms r ON COALESCE(s.room_id, sg.room_id) = r.id
             WHERE LOWER(s.day) = LOWER(%s)
-              AND sg.tutor_id = %s
+              AND COALESCE(s.tutor_id, sg.tutor_id) = %s
               AND s.start_time < %s
               AND %s < s.end_time
         """
@@ -1077,6 +1162,7 @@ def check_conflict(day, start_time, end_time, room_id=None, tutor_id=None, exclu
 
     conn = create_new_connection()
     try:
+        _ensure_schedules_decoupled(conn)
         with conn.cursor() as cur:
             try:
                 _check_schedule_conflict(cur, valid_day, start_time, end_time, room_id=room_id, tutor_id=tutor_id, exclude_schedule_id=exclude_schedule_id)
@@ -1088,7 +1174,7 @@ def check_conflict(day, start_time, end_time, room_id=None, tutor_id=None, exclu
 
 
 def add_room_schedule(room_id, tutor_id, program_id, day, start_time, end_time, group_name=None):
-    """Memeriksa bentrok lalu menambahkan jadwal kelas ke study_groups & schedules di Neon PostgreSQL."""
+    """Memeriksa bentrok lalu menambahkan jadwal kelas langsung ke tabel schedules (tanpa insert ke study_groups)."""
     valid_day = _validate_schedule_day(day)
     start_clean = str(start_time or "").strip()
     end_clean = str(end_time or "").strip()
@@ -1099,6 +1185,7 @@ def add_room_schedule(room_id, tutor_id, program_id, day, start_time, end_time, 
 
     conn = create_new_connection()
     try:
+        _ensure_schedules_decoupled(conn)
         with conn.cursor() as cur:
             _check_tutor_specialty(cur, program_id, tutor_id)
             _check_schedule_conflict(cur, valid_day, start_clean, end_clean, room_id=room_id, tutor_id=tutor_id)
@@ -1114,8 +1201,8 @@ def add_room_schedule(room_id, tutor_id, program_id, day, start_time, end_time, 
 
             cur.execute(
                 """
-                INSERT INTO study_groups (name, program_id, tutor_id, room_id)
-                VALUES (%s, %s, %s, %s)
+                INSERT INTO schedules (study_group_id, group_name, program_id, tutor_id, room_id, day, start_time, end_time)
+                VALUES (NULL, %s, %s, %s, %s, %s, %s, %s)
                 RETURNING id;
                 """,
                 (
@@ -1123,17 +1210,10 @@ def add_room_schedule(room_id, tutor_id, program_id, day, start_time, end_time, 
                     int(program_id) if program_id else None,
                     int(tutor_id) if tutor_id else None,
                     int(room_id) if room_id else None,
+                    valid_day,
+                    start_clean,
+                    end_clean,
                 ),
-            )
-            sg_id = cur.fetchone()[0]
-
-            cur.execute(
-                """
-                INSERT INTO schedules (study_group_id, day, start_time, end_time)
-                VALUES (%s, %s, %s, %s)
-                RETURNING id;
-                """,
-                (sg_id, valid_day, start_clean, end_clean),
             )
             sched_id = cur.fetchone()[0]
         conn.commit()
@@ -1146,7 +1226,7 @@ add_schedule = add_room_schedule
 
 
 def delete_room_schedule(schedule_id):
-    """Menghapus satu jadwal kelas berdasarkan schedule_id"""
+    """Menghapus satu jadwal kelas berdasarkan schedule_id (tidak menyentuh study_groups)."""
     conn = create_new_connection()
     try:
         with conn.cursor() as cur:
@@ -1162,7 +1242,7 @@ delete_schedule = delete_room_schedule
 
 
 def update_room_schedule(schedule_id, room_id, tutor_id, program_id, day, start_time, end_time, group_name=None):
-    """Memeriksa bentrok lalu memperbarui jadwal kelas di schedules & study_groups Neon PostgreSQL."""
+    """Memeriksa bentrok lalu memperbarui jadwal kelas langsung di tabel schedules (tanpa mengubah study_groups)."""
     valid_day = _validate_schedule_day(day)
     start_clean = str(start_time or "").strip()
     end_clean = str(end_time or "").strip()
@@ -1173,15 +1253,14 @@ def update_room_schedule(schedule_id, room_id, tutor_id, program_id, day, start_
 
     conn = create_new_connection()
     try:
+        _ensure_schedules_decoupled(conn)
         with conn.cursor() as cur:
             _check_tutor_specialty(cur, program_id, tutor_id)
             _check_schedule_conflict(cur, valid_day, start_clean, end_clean, room_id=room_id, tutor_id=tutor_id, exclude_schedule_id=int(schedule_id))
 
-            cur.execute("SELECT study_group_id FROM schedules WHERE id = %s;", (int(schedule_id),))
-            row = cur.fetchone()
-            if not row:
+            cur.execute("SELECT id FROM schedules WHERE id = %s;", (int(schedule_id),))
+            if not cur.fetchone():
                 raise ValueError(f"Jadwal dengan ID {schedule_id} tidak ditemukan.")
-            sg_id = row[0]
 
             if not group_name:
                 prog_label = "Kelas"
@@ -1192,29 +1271,23 @@ def update_room_schedule(schedule_id, room_id, tutor_id, program_id, day, start_
                         prog_label = prow[0]
                 group_name = prog_label
 
-            if sg_id:
-                cur.execute(
-                    """
-                    UPDATE study_groups
-                    SET name = %s, program_id = %s, tutor_id = %s, room_id = %s
-                    WHERE id = %s;
-                    """,
-                    (
-                        group_name,
-                        int(program_id) if program_id else None,
-                        int(tutor_id) if tutor_id else None,
-                        int(room_id) if room_id else None,
-                        sg_id,
-                    ),
-                )
-
             cur.execute(
                 """
                 UPDATE schedules
-                SET day = %s, start_time = %s, end_time = %s
+                SET group_name = %s, program_id = %s, tutor_id = %s, room_id = %s,
+                    day = %s, start_time = %s, end_time = %s
                 WHERE id = %s;
                 """,
-                (valid_day, start_clean, end_clean, int(schedule_id)),
+                (
+                    group_name,
+                    int(program_id) if program_id else None,
+                    int(tutor_id) if tutor_id else None,
+                    int(room_id) if room_id else None,
+                    valid_day,
+                    start_clean,
+                    end_clean,
+                    int(schedule_id),
+                ),
             )
             updated = cur.rowcount > 0
         conn.commit()
@@ -1287,6 +1360,7 @@ def get_study_groups():
     conn = create_new_connection()
     try:
         _ensure_study_group_tables(conn)
+        _ensure_schedules_decoupled(conn)
         group_query = """
             SELECT
                 sg.id AS id,
@@ -1310,7 +1384,7 @@ def get_study_groups():
             ORDER BY sg.id ASC;
         """
         sched_query = """
-            SELECT id AS schedule_id, study_group_id, day, start_time, end_time
+            SELECT id AS schedule_id, study_group_id, program_id, tutor_id, room_id, day, start_time, end_time
             FROM schedules
             ORDER BY id ASC;
         """
@@ -1328,13 +1402,19 @@ def get_study_groups():
                 scheds = [dict(r) for r in cur.fetchall()]
 
         scheds_by_group = {}
+        scheds_by_tuple = {}
         for s in scheds:
-            scheds_by_group.setdefault(s["study_group_id"], []).append({
+            sc_obj = {
                 "schedule_id": int(s["schedule_id"]),
                 "day": str(s["day"]),
                 "start_time": str(s["start_time"]),
                 "end_time": str(s["end_time"]),
-            })
+            }
+            if s.get("study_group_id") is not None:
+                scheds_by_group.setdefault(s["study_group_id"], []).append(sc_obj)
+            tkey = (s.get("program_id"), s.get("tutor_id"), s.get("room_id"))
+            if all(v is not None for v in tkey):
+                scheds_by_tuple.setdefault(tkey, []).append(sc_obj)
 
         grouped = {}
         ordered_keys = []
@@ -1386,6 +1466,13 @@ def get_study_groups():
                 if sc["schedule_id"] not in entry["_seen_scheds"]:
                     entry["_seen_scheds"].add(sc["schedule_id"])
                     entry["schedules"].append(sc)
+
+            gtuple = (g.get("program_id"), g.get("tutor_id"), g.get("room_id"))
+            if all(v is not None for v in gtuple):
+                for sc in scheds_by_tuple.get(gtuple, []):
+                    if sc["schedule_id"] not in entry["_seen_scheds"]:
+                        entry["_seen_scheds"].add(sc["schedule_id"])
+                        entry["schedules"].append(sc)
 
         result = []
         for key in ordered_keys:
@@ -1482,16 +1569,18 @@ def _get_group_sibling_rows(cur, group_id):
 
 
 def delete_study_group(group_id):
-    """Menghapus kelompok belajar beserta jadwal terkait di Neon PostgreSQL."""
+    """Menghapus kelompok belajar di study_groups tanpa menghapus jadwal di tabel schedules."""
     if not group_id:
         raise ValueError("ID kelompok belajar wajib diisi.")
     conn = create_new_connection()
     try:
         _ensure_study_group_tables(conn)
+        _ensure_schedules_decoupled(conn)
         with conn.cursor() as cur:
             _, siblings = _get_group_sibling_rows(cur, int(group_id))
             target_ids = [r[0] for r in siblings] if siblings else [int(group_id)]
-            cur.execute("DELETE FROM schedules WHERE study_group_id = ANY(%s);", (target_ids,))
+            # Lepas referensi agar data jadwal tetap aman dan tidak ikut terhapus
+            cur.execute("UPDATE schedules SET study_group_id = NULL WHERE study_group_id = ANY(%s);", (target_ids,))
             cur.execute("DELETE FROM study_groups WHERE id = ANY(%s);", (target_ids,))
             deleted = cur.rowcount > 0
         conn.commit()
