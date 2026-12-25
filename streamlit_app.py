@@ -1384,6 +1384,72 @@ TUTOR_ACCOUNT_MAP = {
     "tutor8": "Ka Erina",
 }
 
+DEFAULT_PAGE_SIZE = 10
+
+def _paginate_items(items, state_key, page_size=DEFAULT_PAGE_SIZE, filter_sig=None):
+    """Membagi list menjadi halaman berisi maksimal page_size (10) item."""
+    items = list(items or [])
+    total_items = len(items)
+    total_pages = max(1, (total_items + page_size - 1) // page_size)
+    page_key = f"_page_{state_key}"
+    sig_key = f"_pagesig_{state_key}"
+
+    if filter_sig is not None and st.session_state.get(sig_key) != filter_sig:
+        st.session_state[page_key] = 1
+        st.session_state[sig_key] = filter_sig
+
+    cur_page = int(st.session_state.get(page_key, 1) or 1)
+    if cur_page < 1:
+        cur_page = 1
+    elif cur_page > total_pages:
+        cur_page = total_pages
+    st.session_state[page_key] = cur_page
+
+    start = (cur_page - 1) * page_size
+    end = start + page_size
+    return items[start:end], start + 1, cur_page, total_pages, total_items
+
+
+def _render_pagination_controls(state_key, cur_page, total_pages, total_items, start_no, shown_count):
+    """Menampilkan tombol Before / Next hanya jika jumlah data lebih dari 10 (total_pages > 1)."""
+    if total_pages <= 1:
+        return
+    page_key = f"_page_{state_key}"
+    end_no = start_no + shown_count - 1
+
+    def _go_prev():
+        st.session_state[page_key] = max(1, cur_page - 1)
+
+    def _go_next():
+        st.session_state[page_key] = min(total_pages, cur_page + 1)
+
+    pc_l, pc_m, pc_r = st.columns([1.4, 3.2, 1.4])
+    with pc_l:
+        st.button(
+            "← Before",
+            key=f"btn_prev_{state_key}",
+            disabled=(cur_page <= 1),
+            on_click=_go_prev,
+            use_container_width=True,
+        )
+    with pc_m:
+        st.markdown(
+            f"<div style='text-align: center; padding-top: 9px; font-size: 13px; color: #475569;'>"
+            f"Halaman <strong>{cur_page}</strong> dari <strong>{total_pages}</strong> "
+            f"&middot; Menampilkan <strong>{start_no}–{end_no}</strong> dari <strong>{total_items}</strong> data"
+            f"</div>",
+            unsafe_allow_html=True,
+        )
+    with pc_r:
+        st.button(
+            "Next →",
+            key=f"btn_next_{state_key}",
+            disabled=(cur_page >= total_pages),
+            on_click=_go_next,
+            use_container_width=True,
+        )
+
+
 def _normalize_tutor_name(name):
     return re.sub(r"\s+", " ", str(name or "").strip().lower())
 
@@ -2008,7 +2074,8 @@ if menu == "Program":
                 unsafe_allow_html=True,
             )
         else:
-            for idx_no, p in enumerate(programs, start=1):
+            page_programs, p_start_no, p_cur_page, p_total_pages, p_total_items = _paginate_items(programs, "programs")
+            for idx_no, p in enumerate(page_programs, start=p_start_no):
                 r0, r1, r2, r3, r4 = st.columns([0.55, 3.8, 2.7, 1.55, 1.4])
                 with r0:
                     st.markdown(f'<div class="table-text-cell" style="color:#64748b; font-weight:600;">{idx_no}</div>', unsafe_allow_html=True)
@@ -2051,6 +2118,9 @@ if menu == "Program":
                                 st.rerun()
                             except Exception as e:
                                 st.error(f"Gagal menghapus: {e}")
+
+    if programs:
+        _render_pagination_controls("programs", p_cur_page, p_total_pages, p_total_items, p_start_no, len(page_programs))
 
 
 # =============================================================================
@@ -2241,7 +2311,8 @@ elif menu == "Tutor":
                 unsafe_allow_html=True,
             )
         else:
-            for idx_no, t in enumerate(tutors, start=1):
+            page_tutors, t_start_no, t_cur_page, t_total_pages, t_total_items = _paginate_items(tutors, "tutors")
+            for idx_no, t in enumerate(page_tutors, start=t_start_no):
                 r0, r1, r2, r3, r4, r5 = st.columns([0.55, 2.6, 2.2, 2.05, 1.0, 1.6])
                 with r0:
                     st.markdown(f'<div class="table-text-cell" style="color:#64748b; font-weight:600;">{idx_no}</div>', unsafe_allow_html=True)
@@ -2294,6 +2365,9 @@ elif menu == "Tutor":
                                 st.rerun()
                             except Exception as e:
                                 st.error(f"Gagal menghapus tutor: {e}")
+
+    if tutor_load_error is None and tutors:
+        _render_pagination_controls("tutors", t_cur_page, t_total_pages, t_total_items, t_start_no, len(page_tutors))
 
 
 # =============================================================================
@@ -2429,7 +2503,8 @@ elif menu == "Ruang Belajar":
                     unsafe_allow_html=True,
                 )
             else:
-                for idx_no, s in enumerate(schedules, start=1):
+                page_room_scheds, rs_start_no, rs_cur_page, rs_total_pages, rs_total_items = _paginate_items(schedules, f"room_sched_{room_id}")
+                for idx_no, s in enumerate(page_room_scheds, start=rs_start_no):
                     r0, r1, r2, r3, r4, r5, r6 = st.columns([0.55, 2.25, 2.35, 1.05, 1.5, 1.15, 1.15])
                     with r0:
                         st.markdown(f'<div class="table-text-cell" style="color:#64748b; font-weight:600;">{idx_no}</div>', unsafe_allow_html=True)
@@ -2474,6 +2549,9 @@ elif menu == "Ruang Belajar":
                                 st.rerun()
                             except Exception as e:
                                 st.error(f"Gagal menghapus jadwal: {e}")
+
+        if sched_error is None and schedules:
+            _render_pagination_controls(f"room_sched_{room_id}", rs_cur_page, rs_total_pages, rs_total_items, rs_start_no, len(page_room_scheds))
 
     # HALAMAN GRID RUANG BELAJAR (DEFAULT)
     else:
@@ -2629,7 +2707,8 @@ elif menu == "Jadwal":
                     unsafe_allow_html=True,
                 )
             else:
-                for idx_no, s in enumerate(tutor_schedules, start=1):
+                page_tutor_scheds, ts_start_no, ts_cur_page, ts_total_pages, ts_total_items = _paginate_items(tutor_schedules, "tutor_jadwal")
+                for idx_no, s in enumerate(page_tutor_scheds, start=ts_start_no):
                     r0, r1, r2, r3, r4, r5 = st.columns([0.6, 1.3, 1.7, 2.55, 2.25, 1.6])
                     with r0:
                         st.markdown(f'<div class="table-text-cell" style="color:#64748b; font-weight:600;">{idx_no}</div>', unsafe_allow_html=True)
@@ -2659,6 +2738,8 @@ elif menu == "Jadwal":
                             f'<div class="table-text-cell">{html.escape(str(s["room_name"]))}</div>',
                             unsafe_allow_html=True,
                         )
+        if tutor_schedules:
+            _render_pagination_controls("tutor_jadwal", ts_cur_page, ts_total_pages, ts_total_items, ts_start_no, len(page_tutor_scheds))
     else:
         jh_col1, jh_col2 = st.columns([3.5, 1.3])
         with jh_col1:
@@ -2906,7 +2987,8 @@ elif menu == "Jadwal":
                         unsafe_allow_html=True,
                     )
                 else:
-                    for idx_no, s in enumerate(all_schedules, start=1):
+                    page_all_scheds, js_start_no, js_cur_page, js_total_pages, js_total_items = _paginate_items(all_schedules, "jadwal_reguler")
+                    for idx_no, s in enumerate(page_all_scheds, start=js_start_no):
                         r0, r1, r2, r3, r4, r5, r6 = st.columns([0.55, 1.15, 1.6, 2.15, 1.8, 1.05, 1.7])
                         with r0:
                             st.markdown(f'<div class="table-text-cell" style="color:#64748b; font-weight:600;">{idx_no}</div>', unsafe_allow_html=True)
@@ -2956,6 +3038,9 @@ elif menu == "Jadwal":
                                         st.rerun()
                                     except Exception as e:
                                         st.error(f"Gagal menghapus jadwal: {e}")
+
+            if all_schedules:
+                _render_pagination_controls("jadwal_reguler", js_cur_page, js_total_pages, js_total_items, js_start_no, len(page_all_scheds))
 
         with tab_pengganti:
             # CARD 1: FORM BUAT JADWAL PENGGANTI (SISWA BERHALANGAN / INHAL)
@@ -3257,7 +3342,8 @@ elif menu == "Jadwal":
                         unsafe_allow_html=True,
                     )
                 else:
-                    for idx_no, ih in enumerate(shown_inhal, start=1):
+                    page_inhal, ih_start_no, ih_cur_page, ih_total_pages, ih_total_items = _paginate_items(shown_inhal, "jadwal_inhal", filter_sig=filter_ih_status)
+                    for idx_no, ih in enumerate(page_inhal, start=ih_start_no):
                         r0, r1, r2, r3, r4, r5, r6 = st.columns([0.55, 2.0, 1.7, 1.8, 2.15, 1.25, 1.75])
                         with r0:
                             st.markdown(f'<div class="table-text-cell" style="color:#64748b; font-weight:600;">{idx_no}</div>', unsafe_allow_html=True)
@@ -3318,6 +3404,9 @@ elif menu == "Jadwal":
                                         st.rerun()
                                     except Exception as e:
                                         st.error(f"Gagal menghapus: {e}")
+
+            if shown_inhal:
+                _render_pagination_controls("jadwal_inhal", ih_cur_page, ih_total_pages, ih_total_items, ih_start_no, len(page_inhal))
 
 
 # =============================================================================
@@ -3524,7 +3613,10 @@ elif menu == "Tagihan":
                 unsafe_allow_html=True,
             )
         else:
-            for idx_no, b in enumerate(period_bills, start=1):
+            page_period_bills, pb_start_no, pb_cur_page, pb_total_pages, pb_total_items = _paginate_items(
+                period_bills, "tagihan_periode", filter_sig=f"{sel_periode}|{sel_sort_tagihan}"
+            )
+            for idx_no, b in enumerate(page_period_bills, start=pb_start_no):
                 r0, r1, r2, r3, r4, r5, r6, r7 = st.columns([0.55, 1.8, 1.7, 1.9, 1.15, 1.15, 1.25, 1.05])
                 with r0:
                     st.markdown(f'<div class="table-text-cell" style="color:#64748b; font-weight:600;">{idx_no}</div>', unsafe_allow_html=True)
@@ -3566,6 +3658,9 @@ elif menu == "Tagihan":
                         f'<div class="program-name-cell" style="text-align:right;">{database.format_rupiah(amt)}</div>',
                         unsafe_allow_html=True,
                     )
+
+    if period_bills_err is None and period_bills:
+        _render_pagination_controls("tagihan_periode", pb_cur_page, pb_total_pages, pb_total_items, pb_start_no, len(page_period_bills))
 
 
 # =============================================================================
@@ -3768,7 +3863,8 @@ elif menu == "Pembayaran":
                 unsafe_allow_html=True,
             )
         else:
-            for idx_no, b in enumerate(bills, start=1):
+            page_bills, b_start_no, b_cur_page, b_total_pages, b_total_items = _paginate_items(bills, "pembayaran")
+            for idx_no, b in enumerate(page_bills, start=b_start_no):
                 r0, r1, r2, r3, r4, r5, r6, r7, r8 = st.columns([0.55, 1.7, 1.25, 1.25, 1.25, 1.25, 1.25, 1.15, 1.05])
                 with r0:
                     st.markdown(f'<div class="table-text-cell" style="color:#64748b; font-weight:600;">{idx_no}</div>', unsafe_allow_html=True)
@@ -3800,6 +3896,9 @@ elif menu == "Pembayaran":
                             st.rerun()
                         except Exception as e:
                             st.error(f"Gagal memproses: {e}")
+
+    if pay_load_err is None and bills:
+        _render_pagination_controls("pembayaran", b_cur_page, b_total_pages, b_total_items, b_start_no, len(page_bills))
 
 
 # =============================================================================
@@ -4088,7 +4187,10 @@ elif menu == "Siswa dan Wali":
                 unsafe_allow_html=True,
             )
         else:
-            for idx_no, s in enumerate(display_students, start=1):
+            page_students, st_start_no, st_cur_page, st_total_pages, st_total_items = _paginate_items(
+                display_students, "siswa_wali", filter_sig=f"{search_query}|{sel_sort_siswa}"
+            )
+            for idx_no, s in enumerate(page_students, start=st_start_no):
                 r0, r1, r2, r3, r4, r5, r6 = st.columns([0.55, 2.45, 1.05, 2.2, 2.1, 1.7, 1.65])
                 with r0:
                     st.markdown(f'<div class="table-text-cell" style="color:#64748b; font-weight:600;">{idx_no}</div>', unsafe_allow_html=True)
@@ -4141,6 +4243,9 @@ elif menu == "Siswa dan Wali":
                                 st.rerun()
                             except Exception as e:
                                 st.error(f"Gagal menghapus siswa: {e}")
+
+    if student_load_error is None and display_students:
+        _render_pagination_controls("siswa_wali", st_cur_page, st_total_pages, st_total_items, st_start_no, len(page_students))
 
 
 # =============================================================================
@@ -4697,7 +4802,8 @@ elif menu == "Kelompok Belajar":
             with th6:
                 st.markdown('<div class="table-th" style="text-align:center;">AKSI</div>', unsafe_allow_html=True)
 
-            for idx_no, r in enumerate(inhal_active_recs, start=1):
+            page_kb_inhal, kb_ih_start_no, kb_ih_cur_page, kb_ih_total_pages, kb_ih_total_items = _paginate_items(inhal_active_recs, "kb_inhal")
+            for idx_no, r in enumerate(page_kb_inhal, start=kb_ih_start_no):
                 r0, r1, r2, r3, r4, r5, r6 = st.columns([0.55, 2.15, 1.7, 1.45, 2.2, 2.1, 1.85])
                 with r0:
                     st.markdown(f'<div class="table-text-cell" style="color:#64748b; font-weight:600;">{idx_no}</div>', unsafe_allow_html=True)
@@ -4737,6 +4843,9 @@ elif menu == "Kelompok Belajar":
                                 st.rerun()
                             except Exception as e:
                                 st.error(f"Gagal membatalkan inhal: {e}")
+
+    if inhal_active_recs:
+        _render_pagination_controls("kb_inhal", kb_ih_cur_page, kb_ih_total_pages, kb_ih_total_items, kb_ih_start_no, len(page_kb_inhal))
 
 
 # =============================================================================
@@ -4865,7 +4974,12 @@ elif menu == "Laporan":
                 st.info("Tidak ada data tagihan sesuai filter yang dipilih.")
             else:
                 bill_preview = [dict(zip(bill_sheet["headers"], r)) for r in bill_sheet["rows"]]
-                st.dataframe(bill_preview, use_container_width=True, hide_index=True)
+                page_bill_prev, bp_start_no, bp_cur_page, bp_total_pages, bp_total_items = _paginate_items(
+                    bill_preview, "lap_bill", filter_sig=f"{f_bill_period}|{f_bill_status}|{f_bill_prog}"
+                )
+                st.dataframe(page_bill_prev, use_container_width=True, hide_index=True)
+        if bill_sheet["rows"]:
+            _render_pagination_controls("lap_bill", bp_cur_page, bp_total_pages, bp_total_items, bp_start_no, len(page_bill_prev))
 
     # -------------------------------------------------------------------------
     # TAB 2: LAPORAN DATA SISWA
@@ -4925,7 +5039,12 @@ elif menu == "Laporan":
                 st.info("Tidak ada data siswa sesuai filter yang dipilih.")
             else:
                 stu_preview = [dict(zip(stu_sheet["headers"], r)) for r in stu_sheet["rows"]]
-                st.dataframe(stu_preview, use_container_width=True, hide_index=True)
+                page_stu_prev, sp_start_no, sp_cur_page, sp_total_pages, sp_total_items = _paginate_items(
+                    stu_preview, "lap_stu", filter_sig=stu_sub
+                )
+                st.dataframe(page_stu_prev, use_container_width=True, hide_index=True)
+        if stu_sheet["rows"]:
+            _render_pagination_controls("lap_stu", sp_cur_page, sp_total_pages, sp_total_items, sp_start_no, len(page_stu_prev))
 
     # -------------------------------------------------------------------------
     # TAB 3: LAPORAN DATA TUTOR
@@ -4983,7 +5102,12 @@ elif menu == "Laporan":
                 st.info("Tidak ada data tutor sesuai filter yang dipilih.")
             else:
                 tut_preview = [dict(zip(tut_sheet["headers"], r)) for r in tut_sheet["rows"]]
-                st.dataframe(tut_preview, use_container_width=True, hide_index=True)
+                page_tut_prev, tp_start_no, tp_cur_page, tp_total_pages, tp_total_items = _paginate_items(
+                    tut_preview, "lap_tut", filter_sig=tut_sub
+                )
+                st.dataframe(page_tut_prev, use_container_width=True, hide_index=True)
+        if tut_sheet["rows"]:
+            _render_pagination_controls("lap_tut", tp_cur_page, tp_total_pages, tp_total_items, tp_start_no, len(page_tut_prev))
 
     # -------------------------------------------------------------------------
     # TAB 4: LAPORAN DATA JADWAL (REGULER & PENGGANTI/INHAL)
@@ -5059,7 +5183,13 @@ elif menu == "Laporan":
             if not sch_sheet["rows"]:
                 st.info("Tidak ada jadwal reguler sesuai filter.")
             else:
-                st.dataframe([dict(zip(sch_sheet["headers"], r)) for r in sch_sheet["rows"]], use_container_width=True, hide_index=True)
+                sch_preview = [dict(zip(sch_sheet["headers"], r)) for r in sch_sheet["rows"]]
+                page_sch_prev, scp_start_no, scp_cur_page, scp_total_pages, scp_total_items = _paginate_items(
+                    sch_preview, "lap_sch", filter_sig=sch_sub
+                )
+                st.dataframe(page_sch_prev, use_container_width=True, hide_index=True)
+        if sch_sheet["rows"]:
+            _render_pagination_controls("lap_sch", scp_cur_page, scp_total_pages, scp_total_items, scp_start_no, len(page_sch_prev))
 
         with st.container(border=True):
             st.markdown('<div class="card-heading">Preview Jadwal Pengganti (Siswa Berhalangan / Inhal)</div>', unsafe_allow_html=True)
@@ -5067,7 +5197,13 @@ elif menu == "Laporan":
             if not ih_sheet["rows"]:
                 st.info("Tidak ada jadwal pengganti (inhal) sesuai filter.")
             else:
-                st.dataframe([dict(zip(ih_sheet["headers"], r)) for r in ih_sheet["rows"]], use_container_width=True, hide_index=True)
+                ih_preview = [dict(zip(ih_sheet["headers"], r)) for r in ih_sheet["rows"]]
+                page_ih_prev, ihp_start_no, ihp_cur_page, ihp_total_pages, ihp_total_items = _paginate_items(
+                    ih_preview, "lap_ih", filter_sig=sch_sub
+                )
+                st.dataframe(page_ih_prev, use_container_width=True, hide_index=True)
+        if ih_sheet["rows"]:
+            _render_pagination_controls("lap_ih", ihp_cur_page, ihp_total_pages, ihp_total_items, ihp_start_no, len(page_ih_prev))
 
 
 # =============================================================================
