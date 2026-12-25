@@ -75,17 +75,16 @@
                 </div>
               </div>
               <!-- KPI_SISWA_START -->
-              <div class="kpi-value" id="kpiSiswaCount">0 Siswa</div>
+              <div class="kpi-value" id="kpiSiswaCount">10 Siswa</div>
               <div class="kpi-subtitle mb-3" id="kpiSiswaBadges">
-                <span class="badge-tag-pill" style="background:#e6f0ff; color:#1e50bb;">0 SD</span>
-                <span class="badge-tag-pill" style="background:#ebf4ff; color:#3182ce;">0 SMP</span>
-                <span class="badge-tag-pill" style="background:#e6f6ff; color:#0284c7;">0 SMA</span>
+                <span class="badge-tag-pill" style="background:#e6f0ff; color:#1e50bb;">5 SD</span>
+                <span class="badge-tag-pill" style="background:#ebf4ff; color:#3182ce;">5 SMP</span>
               </div>
               <!-- KPI_SISWA_END -->
             </div>
             <div class="pt-2 border-top d-flex justify-content-between align-items-center" style="font-size: 12px;">
               <!-- KPI_SISWA_STATUS_START -->
-              <span class="text-muted" id="kpiSiswaStatus">Status: 0% Aktif</span>
+              <span class="text-muted" id="kpiSiswaStatus">Status: 100% Aktif</span>
               <!-- KPI_SISWA_STATUS_END -->
               <a href="siswa.html" class="text-decoration-none fw-semibold" style="color: #1e50bb;">Kelola Data &rarr;</a>
             </div>
@@ -150,17 +149,17 @@
                 </div>
               </div>
               <!-- KPI_PEMBAYARAN_START -->
-              <div class="kpi-value" id="kpiTotalBayar">Rp 0</div>
+              <div class="kpi-value" id="kpiTotalBayar">Rp 2.160.000</div>
               <div class="kpi-subtitle mb-3" id="kpiBayarBadges">
-                <span class="badge-tag-pill" style="background:#eaf7ee; color:#137333;">0 Lunas</span>
+                <span class="badge-tag-pill" style="background:#eaf7ee; color:#137333;">7 Lunas</span>
                 <span class="badge-tag-pill" style="background:#fef7e0; color:#92400e;">0 Belum</span>
-                <span class="badge-tag-pill" style="background:#fce8e6; color:#c5221f;">0 Menunggak</span>
+                <span class="badge-tag-pill" style="background:#fce8e6; color:#c5221f;">7 Menunggak</span>
               </div>
               <!-- KPI_PEMBAYARAN_END -->
             </div>
             <div class="pt-2 border-top d-flex justify-content-between align-items-center" style="font-size: 12px;">
               <!-- KPI_PEMBAYARAN_TOTAL_START -->
-              <span class="text-muted" id="kpiTotalTagihan">Total Tagihan: Rp 0</span>
+              <span class="text-muted" id="kpiTotalTagihan">Total Tagihan: Rp 4.220.000</span>
               <!-- KPI_PEMBAYARAN_TOTAL_END -->
               <a href="pembayaran.html" class="text-decoration-none fw-semibold" style="color: #d97706;">Kas Masuk &rarr;</a>
             </div>
@@ -185,11 +184,11 @@
                 <i class="bi bi-calendar-event text-primary"></i>
                 <select id="selectHariJadwal" class="border-0 bg-transparent fw-semibold text-dark" style="outline: none; cursor: pointer;" onchange="renderJadwalByDay(this.value)">
                   <option value="Semua">Semua Hari</option>
-                  <option value="Senin" selected>Senin</option>
+                  <option value="Senin">Senin</option>
                   <option value="Selasa">Selasa</option>
                   <option value="Rabu">Rabu</option>
                   <option value="Kamis">Kamis</option>
-                  <option value="Jumat">Jumat</option>
+                  <option value="Jumat" selected>Jumat</option>
                 </select>
               </span>
             </div>
@@ -208,9 +207,23 @@
                 <tbody id="listJadwalHariIni">
                   <!-- DATA_JADWAL_HARI_INI_START -->
                   <tr>
-                    <td colspan="4" class="text-center py-4 text-muted">Memuat jadwal belajar dari database Neon...</td>
+                    <td>
+                      <div class="fw-bold text-dark">PRIME ( English )</div>
+                      <div class="small text-muted"><i class="bi bi-clock me-1"></i>13:30 - 16:30</div>
+                    </td>
+                    <td>
+                      <span class="badge-level badge-pra">Prasekolah - SD VI</span>
+                      <div class="small text-muted mt-1">PRIME ( English )</div>
+                    </td>
+                    <td>
+                      <div class="fw-semibold">Kak Siti Aminah, M.Si.</div>
+                      <span class="badge-room mt-1"><i class="bi bi-geo-alt"></i> RUANG C</span>
+                    </td>
+                    <td class="text-end">
+                      <span class="session-live-indicator"><span class="status-dot-pulse"></span> Berlangsung</span>
+                    </td>
                   </tr>
-                  <!-- DATA_JADWAL_HARI_INI_END -->
+                <!-- DATA_JADWAL_HARI_INI_END -->
                 </tbody>
               </table>
             </div>
@@ -306,7 +319,7 @@
                 <div class="d-flex justify-content-between align-items-center p-2 bg-white rounded shadow-sm attendance-row" data-student-id="4">
                   <div>
                     <div class="fw-bold small text-dark">Zahra Amelia</div>
-                    <div class="text-muted" style="font-size: 11px;">NIS: OPT-2026-004 · SMA</div>
+                    <div class="text-muted" style="font-size: 11px;">NIS: OPT-2026-004</div>
                   </div>
                   <div class="attendance-btn-group">
                     <button type="button" class="attendance-pill-btn active-hadir" onclick="setAttendance(this, 'hadir')">Hadir</button>
@@ -346,7 +359,6 @@
               <option value="semua" selected>Semua Jenjang</option>
               <option value="SD">Jenjang SD</option>
               <option value="SMP">Jenjang SMP</option>
-              <option value="SMA">Jenjang SMA</option>
             </select>
             <!-- Tombol Beri Tugas Baru -->
             <button type="button" class="btn-primary-custom" onclick="bukaModalTugas()" style="height: 40px; padding: 0 20px;">
@@ -431,37 +443,6 @@
                 </td>
               </tr>
 
-              <!-- Tugas 3: UTBK -->
-              <tr data-level="SMA">
-                <td>
-                  <div class="fw-bold text-dark">Simulasi Soal UTBK TPS Penalaran Matematika</div>
-                  <div class="small text-muted">Tryout paket A 20 butir soal logika aljabar dan kuantitatif berdurasi 30 menit.</div>
-                </td>
-                <td>
-                  <span class="badge-level badge-sma">SMA</span>
-                  <div class="small text-muted mt-1">Persiapan UTBK 1</div>
-                </td>
-                <td>
-                  <div class="fw-semibold">Kak Rizky Pratama, S.Si.</div>
-                  <div class="small text-muted">Saintek UTBK</div>
-                </td>
-                <td>
-                  <span class="text-muted fw-semibold small"><i class="bi bi-calendar3 me-1"></i>12 Nov 2026</span>
-                </td>
-                <td>
-                  <div class="d-flex justify-content-between align-items-center small mb-1">
-                    <span class="fw-bold">3/4 Siswa</span>
-                    <span class="text-muted">75%</span>
-                  </div>
-                  <div class="task-progress-track">
-                    <div class="task-progress-bar bg-warning" style="width: 75%;"></div>
-                  </div>
-                </td>
-                <td class="text-end">
-                  <span class="badge-status badge-status-belum" style="background-color: #fef3c7; color: #b45309;">Perlu Koreksi</span>
-                </td>
-              </tr>
-
               <!-- Tugas 4: IPA Fluida -->
               <tr data-level="SMP">
                 <td>
@@ -507,7 +488,7 @@
               <div>
                 <div class="card-heading mb-1">Monitoring SPP & Tagihan Siswa</div>
                 <!-- DATA_SPP_SUBTITLE_START -->
-                <p class="page-subtitle mb-0" id="sppMonitoringSubtitle">Status invoice tagihan SPP periode berjalan.</p>
+                <p class="page-subtitle mb-0" id="sppMonitoringSubtitle">Menampilkan 5 tagihan terbaru dari total 14 tagihan (periode Desember 2026).</p>
                 <!-- DATA_SPP_SUBTITLE_END -->
               </div>
               <a href="pembayaran.html" onclick="return navigateMenu('Pembayaran', 'pembayaran.html');" class="btn-outline-custom">
@@ -529,9 +510,91 @@
                 <tbody>
                   <!-- DATA_SPP_MONITORING_START -->
                   <tr>
-                    <td colspan="4" class="text-center py-4 text-muted">Memuat data tagihan SPP dari database Neon...</td>
+                    <td>
+                      <strong class="text-dark">TGH-202612-008</strong>
+                      <div class="small text-muted">Jatuh tempo: 05/01/2027</div>
+                    </td>
+                    <td>
+                      <div class="fw-bold">Rizal Hanafi</div>
+                      <div class="small text-muted">FONKA ( Fondasi Matematika )</div>
+                    </td>
+                    <td>
+                      <strong class="text-success">Rp 240.000</strong>
+                    </td>
+                    <td class="text-end">
+                      <span class="badge-status badge-status-lunas mb-1">LUNAS</span>
+                      <div class="small text-muted">Kwitansi #KWT-20261213-9199</div>
+                    </td>
                   </tr>
-                  <!-- DATA_SPP_MONITORING_END -->
+                  <tr>
+                    <td>
+                      <strong class="text-dark">TGH-202612-004</strong>
+                      <div class="small text-muted">Jatuh tempo: 05/01/2027</div>
+                    </td>
+                    <td>
+                      <div class="fw-bold">Tukiman B</div>
+                      <div class="small text-muted">MATIK SMP ( Mahir Matematika )</div>
+                    </td>
+                    <td>
+                      <strong class="text-success">Rp 400.000</strong>
+                    </td>
+                    <td class="text-end">
+                      <span class="badge-status badge-status-lunas mb-1">LUNAS</span>
+                      <div class="small text-muted">Kwitansi #KWT-20261208-5027</div>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <strong class="text-dark">TGH-202612-001</strong>
+                      <div class="small text-muted">Jatuh tempo: 05/01/2027</div>
+                    </td>
+                    <td>
+                      <div class="fw-bold">Ahmad Farhan</div>
+                      <div class="small text-muted">FONKA ( Fondasi Matematika )</div>
+                    </td>
+                    <td>
+                      <strong class="text-success">Rp 240.000</strong>
+                    </td>
+                    <td class="text-end">
+                      <span class="badge-status badge-status-lunas mb-1">LUNAS</span>
+                      <div class="small text-muted">Kwitansi #KWT-20261213-5947</div>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <strong class="text-dark">TGH-202612-010</strong>
+                      <div class="small text-muted">Jatuh tempo: 05/12/2026</div>
+                    </td>
+                    <td>
+                      <div class="fw-bold">Herlina</div>
+                      <div class="small text-muted">FONKA ( Fondasi Matematika )</div>
+                    </td>
+                    <td>
+                      <strong class="text-success">Rp 240.000</strong>
+                    </td>
+                    <td class="text-end">
+                      <span class="badge-status badge-status-lunas mb-1">LUNAS</span>
+                      <div class="small text-muted">Kwitansi #KWT-20261224-1421</div>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <strong class="text-dark">TGH-202612-009</strong>
+                      <div class="small text-danger fw-semibold">Jatuh tempo: 05/12/2026</div>
+                    </td>
+                    <td>
+                      <div class="fw-bold">Tania</div>
+                      <div class="small text-muted">FONKA ( Fondasi Matematika )</div>
+                    </td>
+                    <td>
+                      <strong class="text-danger">Rp 240.000</strong>
+                    </td>
+                    <td class="text-end">
+                      <span class="badge-status badge-status-menunggak mb-1">MENUNGGAK</span>
+                      <div><a href="https://wa.me/628569997776?text=Halo%20Ichwan%2C%20mengingatkan%20tagihan%20SPP%20Optimatika%20an.%20Tania%20%28TGH-202612-009%29%20sebesar%20Rp%20240.000." target="_blank" class="small text-decoration-none fw-semibold text-success"><i class="bi bi-whatsapp"></i> Ingatkan Wali</a></div>
+                    </td>
+                  </tr>
+                <!-- DATA_SPP_MONITORING_END -->
                 </tbody>
               </table>
             </div>
@@ -597,7 +660,7 @@
                   </div>
                   <div>
                     <div class="small fw-bold text-dark">Pendaftaran Siswa Baru Terdaftar</div>
-                    <div class="small text-muted">Zahra Amelia resmi bergabung program Persiapan UTBK (SMA).</div>
+                    <div class="small text-muted">Zahra Amelia resmi bergabung program bimbingan.</div>
                     <div class="text-muted" style="font-size: 11px;">Kemarin, 14:20 WIB</div>
                   </div>
                 </div>
@@ -676,7 +739,6 @@
                   <option value="Matematika SD (SD)">Matematika SD (SD)</option>
                   <option value="Matematika SMP (SMP)" selected>Matematika SMP (SMP)</option>
                   <option value="IPA Terpadu (SMP)">IPA Terpadu (SMP)</option>
-                  <option value="Persiapan UTBK (SMA)">Persiapan UTBK (SMA)</option>
                 </select>
               </div>
 
@@ -799,7 +861,6 @@
                 <select class="form-select-custom" id="dashSelectJenjangSiswa">
                   <option value="SD" selected>SD</option>
                   <option value="SMP">SMP</option>
-                  <option value="SMA">SMA</option>
                 </select>
               </div>
               <div class="col-12 col-md-3">
@@ -851,8 +912,8 @@
     updateClock();
 
     <!-- DATA_JADWAL_JSON_START -->
-    window.__DASHBOARD_TODAY__ = null;
-    window.__DASHBOARD_SCHEDULES__ = null;
+    window.__DASHBOARD_TODAY__ = "Jumat";
+    window.__DASHBOARD_SCHEDULES__ = [{"schedule_id": 8, "day": "Senin", "start_time": "08:00", "end_time": "10:00", "study_group_id": 8, "group_name": "PRIME ( English )", "room_id": 5, "tutor_id": 2, "program_id": 11, "room_name": "RUANG B", "tutor_name": "Kak Siti Aminah, M.Si.", "subject_name": "PRIME ( English )", "program_name": "PRIME ( English )", "program_level": "Prasekolah - SD VI", "is_ongoing": false, "session_status": "Terjadwal", "status_kind": "scheduled"}, {"schedule_id": 7, "day": "Senin", "start_time": "08:30", "end_time": "10:00", "study_group_id": 7, "group_name": "SADHA SD ( Sains Dan Bahasa )", "room_id": 4, "tutor_id": 8, "program_id": 12, "room_name": "RUANG A", "tutor_name": "Bu Sri Yatun", "subject_name": "SADHA SD ( Sains Dan Bahasa )", "program_name": "SADHA SD ( Sains Dan Bahasa )", "program_level": "SD I - VI", "is_ongoing": false, "session_status": "Terjadwal", "status_kind": "scheduled"}, {"schedule_id": 9, "day": "Senin", "start_time": "10:00", "end_time": "13:00", "study_group_id": 9, "group_name": "SADHA SMP ( Sains Dan Bahasa )", "room_id": 5, "tutor_id": 4, "program_id": 13, "room_name": "RUANG B", "tutor_name": "Mas Gibran", "subject_name": "SADHA SMP ( Sains Dan Bahasa )", "program_name": "SADHA SMP ( Sains Dan Bahasa )", "program_level": "SMP I - III", "is_ongoing": false, "session_status": "Terjadwal", "status_kind": "scheduled"}, {"schedule_id": 11, "day": "Selasa", "start_time": "15:00", "end_time": "16:30", "study_group_id": 16, "group_name": "PANCA ( Pandai Membaca )", "room_id": 6, "tutor_id": 7, "program_id": 15, "room_name": "RUANG C", "tutor_name": "Mis Rika Yunita", "subject_name": "PANCA ( Pandai Membaca )", "program_name": "PANCA ( Pandai Membaca )", "program_level": "Prasekolah - SD I", "is_ongoing": false, "session_status": "Terjadwal", "status_kind": "scheduled"}, {"schedule_id": 10, "day": "Jumat", "start_time": "13:30", "end_time": "16:30", "study_group_id": 15, "group_name": "PRIME ( English )", "room_id": 6, "tutor_id": 2, "program_id": 11, "room_name": "RUANG C", "tutor_name": "Kak Siti Aminah, M.Si.", "subject_name": "PRIME ( English )", "program_name": "PRIME ( English )", "program_level": "Prasekolah - SD VI", "is_ongoing": true, "session_status": "Berlangsung", "status_kind": "ongoing"}];
     <!-- DATA_JADWAL_JSON_END -->
 
     function escapeDashboardHtml(str) {
@@ -868,7 +929,6 @@
       const lvl = String(levelStr || '').toUpperCase();
       if (lvl.includes('PRA')) return 'badge-level badge-pra';
       if (lvl.includes('SMP')) return 'badge-level badge-smp';
-      if (lvl.includes('SMA')) return 'badge-level badge-sma';
       return 'badge-level badge-sd';
     }
 
@@ -965,7 +1025,7 @@
               const praBadge = d.pra_count > 0
                 ? `<span class="badge-tag-pill" style="background:#f3e8ff; color:#7e22ce;">${d.pra_count} PRA</span> `
                 : '';
-              document.getElementById('kpiSiswaBadges').innerHTML = `${praBadge}<span class="badge-tag-pill" style="background:#e6f0ff; color:#1e50bb;">${d.sd_count} SD</span> <span class="badge-tag-pill" style="background:#ebf4ff; color:#3182ce;">${d.smp_count} SMP</span> <span class="badge-tag-pill" style="background:#e6f6ff; color:#0284c7;">${d.sma_count} SMA</span>`;
+              document.getElementById('kpiSiswaBadges').innerHTML = `${praBadge}<span class="badge-tag-pill" style="background:#e6f0ff; color:#1e50bb;">${d.sd_count} SD</span> <span class="badge-tag-pill" style="background:#ebf4ff; color:#3182ce;">${d.smp_count} SMP</span>`;
             }
             if (d.active_pct !== undefined && document.getElementById('kpiSiswaStatus')) {
               document.getElementById('kpiSiswaStatus').textContent = `Status: ${d.active_pct}% Aktif`;
@@ -1191,9 +1251,6 @@
       if (programRaw.includes('SMP')) {
         jenjang = 'SMP';
         badgeClass = 'badge-level badge-smp';
-      } else if (programRaw.includes('SMA')) {
-        jenjang = 'SMA';
-        badgeClass = 'badge-level badge-sma';
       }
 
       // Tambahkan baris tugas baru ke tabel secara visual

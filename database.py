@@ -580,8 +580,6 @@ def _level_badge_class(level_str):
         return "badge-level badge-pra"
     if "SMP" in lvl:
         return "badge-level badge-smp"
-    if "SMA" in lvl:
-        return "badge-level badge-sma"
     return "badge-level badge-sd"
 
 
@@ -703,21 +701,18 @@ def inject_dashboard_jadwal_html(raw_html, payload=None):
 
 
 def get_dashboard_student_stats(students=None):
-    """Menghitung total siswa, sebaran jenjang (SD/SMP/SMA/PRA), dan persentase aktif dari tabel students."""
+    """Menghitung total siswa, sebaran jenjang (SD/SMP/PRA), dan persentase aktif dari tabel students."""
     if students is None:
         students = get_students()
     total = len(students)
     sd_cnt = 0
     smp_cnt = 0
-    sma_cnt = 0
     pra_cnt = 0
     aktif_cnt = 0
     for st_row in students:
         lvl = str(st_row.get("level") or "").upper()
         if "SMP" in lvl:
             smp_cnt += 1
-        elif "SMA" in lvl:
-            sma_cnt += 1
         elif "PRA" in lvl:
             pra_cnt += 1
         else:
@@ -729,7 +724,6 @@ def get_dashboard_student_stats(students=None):
         "students_count": total,
         "sd_count": sd_cnt,
         "smp_count": smp_cnt,
-        "sma_count": sma_cnt,
         "pra_count": pra_cnt,
         "active_count": aktif_cnt,
         "active_pct": active_pct,
@@ -742,7 +736,6 @@ def inject_dashboard_siswa_kpi_html(raw_html, students=None):
     total = stats["students_count"]
     sd_cnt = stats["sd_count"]
     smp_cnt = stats["smp_count"]
-    sma_cnt = stats["sma_count"]
     pra_cnt = stats["pra_count"]
     active_pct = stats["active_pct"]
 
@@ -760,7 +753,6 @@ def inject_dashboard_siswa_kpi_html(raw_html, students=None):
             f'              <div class="kpi-subtitle mb-3" id="kpiSiswaBadges">{pra_pill}\n'
             f'                <span class="badge-tag-pill" style="background:#e6f0ff; color:#1e50bb;">{sd_cnt} SD</span>\n'
             f'                <span class="badge-tag-pill" style="background:#ebf4ff; color:#3182ce;">{smp_cnt} SMP</span>\n'
-            f'                <span class="badge-tag-pill" style="background:#e6f6ff; color:#0284c7;">{sma_cnt} SMA</span>\n'
             f'              </div>\n'
             f"              {kpi_end}"
         )
@@ -2618,7 +2610,7 @@ def _ensure_student_tables_and_seed(conn):
                 demo_students = [
                     ('OPT-2026-001', 'Alya Putri', 'P', 'SD', 'Ibu Ratna', '0812-3456-7801', 'Aktif', date(2026, 10, 2)),
                     ('OPT-2026-002', 'Bagas Pratama', 'L', 'SMP', 'Bapak Hendra', '0813-2211-4402', 'Aktif', date(2026, 10, 4)),
-                    ('OPT-2026-003', 'Citra Maharani', 'P', 'SMA', 'Ibu Sari', '0857-9012-3305', 'Aktif', date(2026, 10, 10)),
+                    ('OPT-2026-003', 'Citra Maharani', 'P', 'SMP', 'Ibu Sari', '0857-9012-3305', 'Aktif', date(2026, 10, 10)),
                     ('OPT-2026-004', 'Dimas Aditya', 'L', 'SMP', 'Bapak Joko', '0821-7788-9906', 'Aktif', date(2026, 10, 3)),
                     ('OPT-2026-005', 'Eka Lestari', 'P', 'SD', 'Ibu Wulan', '0878-1234-5507', 'Aktif', date(2026, 10, 12)),
                 ]
@@ -2875,8 +2867,6 @@ def sync_ke_html():
                 badge_class += " badge-pra"
             elif "SMP" in level_upper:
                 badge_class += " badge-smp"
-            elif "SMA" in level_upper:
-                badge_class += " badge-sma"
             else:
                 badge_class += " badge-sd"
 
@@ -3089,7 +3079,7 @@ def sync_jadwal_ke_html():
                 <td>{safe_group}</td>
                 <td>{safe_tutor}</td>
                 <td>{safe_room}</td>
-                <td class="text-end pe-4">
+                <td class="text-end pe-4 admin-only-jadwal">
                   <button type="button" class="btn-edit-pill" onclick="bukaModalEditJadwal({int(s['schedule_id'])}, '{js_day}', '{safe_start}', '{safe_end}', {prog_id}, {tutor_id}, {room_id})">Edit</button>
                   <button type="button" class="btn-delete-pill" onclick="hapusJadwal(this, '{js_info}', {int(s['schedule_id'])})">Hapus</button>
                 </td>
@@ -3304,8 +3294,6 @@ def sync_siswa_ke_html():
             badge_class = "badge-level"
             if lvl == "SMP":
                 badge_class += " badge-smp"
-            elif lvl == "SMA":
-                badge_class += " badge-sma"
 
             safe_name = html_lib.escape(str(s['name']))
             safe_nis = html_lib.escape(str(s.get('nis') or ''))

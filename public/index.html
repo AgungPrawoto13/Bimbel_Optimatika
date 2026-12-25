@@ -58,7 +58,7 @@
                 <div>
                   <div style="font-weight: 600; font-size: 13.5px; color: #ffffff;">Program & Kurikulum</div>
                   <div style="font-size: 12px; color: #8ea3c7; margin-top: 2px;">
-                    Mendukung jenjang SD, SMP, SMA, hingga persiapan intensif UTBK.
+                    Mendukung jenjang SD dan SMP secara terpadu.
                   </div>
                 </div>
               </div>
@@ -159,27 +159,6 @@
             </button>
           </form>
 
-          <!-- Kartu Petunjuk Akun Terdaftar -->
-          <div class="mt-4 p-3 rounded-3" style="background-color: #f8fafc; border: 1px solid #edf2f7; font-size: 12.5px;">
-            <div class="fw-bold text-muted small text-uppercase mb-2" style="letter-spacing: 0.5px;">
-              <i class="bi bi-key-fill text-primary me-1"></i> Hak Akses Akun:
-            </div>
-            <div class="d-flex flex-column gap-2">
-              <div class="d-flex justify-content-between align-items-center">
-                <div><span class="badge bg-primary-subtle text-primary fw-bold px-2 py-1">Admin</span> <code class="ms-1">admin</code> / <code>admin123</code></div>
-                <span class="text-muted small">Semua Menu Sidebar</span>
-              </div>
-              <div class="d-flex justify-content-between align-items-center">
-                <div><span class="badge bg-warning-subtle text-warning-emphasis fw-bold px-2 py-1">Pemilik</span> <code class="ms-1">owner</code> / <code>owner123</code></div>
-                <span class="text-muted small">Hanya Dashboard</span>
-              </div>
-              <div class="d-flex justify-content-between align-items-center">
-                <div><span class="badge bg-success-subtle text-success fw-bold px-2 py-1">Tutor</span> <code class="ms-1">tutor</code> / <code>tutor123</code></div>
-                <span class="text-muted small">Hanya Jadwal Belajar</span>
-              </div>
-            </div>
-          </div>
-
           <!-- Footer Bawah Form -->
           <div class="mt-4 pt-3 border-top d-flex flex-wrap justify-content-between align-items-center text-muted" style="font-size: 12px;">
             <span>&copy; 2026 Bimbel Optimatika</span>
@@ -275,7 +254,14 @@
     const ACCOUNTS = {
       'admin': { pass: 'admin123', role: 'admin', label: 'Administrator', target: 'dashboard.html' },
       'owner': { pass: 'owner123', role: 'pemilik', label: 'Pemilik (Owner)', target: 'dashboard.html' },
-      'tutor': { pass: 'tutor123', role: 'tutor', label: 'Tutor Pengajar', target: 'jadwal.html' }
+      'tutor1': { pass: 'tutor123', role: 'tutor', label: 'Kak Budi Santoso, S.Pd.', tutorName: 'Kak Budi Santoso, S.Pd.', target: 'jadwal.html' },
+      'tutor2': { pass: 'tutor123', role: 'tutor', label: 'Kak Siti Aminah, M.Si.', tutorName: 'Kak Siti Aminah, M.Si.', target: 'jadwal.html' },
+      'tutor3': { pass: 'tutor123', role: 'tutor', label: 'Mas Gibran', tutorName: 'Mas Gibran', target: 'jadwal.html' },
+      'tutor4': { pass: 'tutor123', role: 'tutor', label: 'Mas Kaesang', tutorName: 'Mas Kaesang', target: 'jadwal.html' },
+      'tutor5': { pass: 'tutor123', role: 'tutor', label: 'Ka Cakra', tutorName: 'Ka Cakra', target: 'jadwal.html' },
+      'tutor6': { pass: 'tutor123', role: 'tutor', label: 'Mis Rika Yunita', tutorName: 'Mis Rika Yunita', target: 'jadwal.html' },
+      'tutor7': { pass: 'tutor123', role: 'tutor', label: 'Bu Sri Yatun', tutorName: 'Bu Sri Yatun', target: 'jadwal.html' },
+      'tutor8': { pass: 'tutor123', role: 'tutor', label: 'Ka Erina', tutorName: 'Ka Erina', target: 'jadwal.html' }
     };
 
     // 5. Proses Login Sesuai Role
@@ -307,6 +293,11 @@
           localStorage.setItem('optimatika_admin_user', username);
           localStorage.setItem('optimatika_role', account.role);
           localStorage.setItem('optimatika_label', account.label);
+          if (account.tutorName) {
+            localStorage.setItem('optimatika_tutor_name', account.tutorName);
+          } else {
+            localStorage.removeItem('optimatika_tutor_name');
+          }
           localStorage.setItem('optimatika_login_time', new Date().toISOString());
 
           setTimeout(() => {

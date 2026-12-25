@@ -54,7 +54,6 @@
               <select class="form-select-custom" id="selectJenjang">
                 <option value="SD" selected>SD</option>
                 <option value="SMP">SMP</option>
-                <option value="SMA">SMA</option>
               </select>
             </div>
 
@@ -141,12 +140,12 @@
               <!-- Baris 3: Citra Maharani -->
               <tr data-id="3">
                 <td><strong>Citra Maharani</strong></td>
-                <td><span class="badge-level badge-sma">SMA</span></td>
+                <td><span class="badge-level badge-smp">SMP</span></td>
                 <td><span class="badge-status badge-status-belum">Belum terdaftar</span></td>
                 <td>Ibu Sari</td>
                 <td>0857-9012-3305</td>
                 <td class="text-end pe-4">
-                  <button type="button" class="btn-edit-pill" onclick="bukaModalEdit(3, 'Citra Maharani', 'SMA', 'Ibu Sari', '0857-9012-3305')">Edit</button>
+                  <button type="button" class="btn-edit-pill" onclick="bukaModalEdit(3, 'Citra Maharani', 'SMP', 'Ibu Sari', '0857-9012-3305')">Edit</button>
                   <button type="button" class="btn-delete-pill" onclick="hapusBaris(this, 'Citra Maharani', 3)">Hapus</button>
                 </td>
               </tr>
@@ -205,7 +204,6 @@
               <select class="form-select-custom w-100" id="editSelectJenjang">
                 <option value="SD">SD</option>
                 <option value="SMP">SMP</option>
-                <option value="SMA">SMA</option>
               </select>
             </div>
             <div class="mb-3">
@@ -256,7 +254,6 @@
     function getBadgeClass(jenjang) {
       const lvl = String(jenjang || 'SD').trim().toUpperCase();
       if (lvl === 'SMP') return 'badge-level badge-smp';
-      if (lvl === 'SMA') return 'badge-level badge-sma';
       return 'badge-level';
     }
 

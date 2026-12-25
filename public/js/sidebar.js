@@ -116,6 +116,7 @@ function handleLogout() {
     localStorage.removeItem('optimatika_admin_user');
     localStorage.removeItem('optimatika_role');
     localStorage.removeItem('optimatika_label');
+    localStorage.removeItem('optimatika_tutor_name');
     window.location.href = 'index.html';
   }
 }

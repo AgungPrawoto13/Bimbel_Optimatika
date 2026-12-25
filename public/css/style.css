@@ -352,12 +352,6 @@ body {
   border: 1px solid #ddd6fe;
 }
 
-.badge-level.badge-sma {
-  background-color: #dcfce7;
-  color: #15803d;
-  border: 1px solid #bbf7d0;
-}
-
 .session-count {
   font-size: 14px;
   color: #334155;

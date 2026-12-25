@@ -4,7 +4,7 @@ Aplikasi Web Panel Administrasi Bimbingan Belajar (Bimbel) **Optimatika**, diban
 
 Desain antarmuka dibuat presisi mengikuti tampilan:
 - Sidebar navigasi bernuansa *Deep Navy* dengan menu aktif bergaya *rounded pill*.
-- Manajemen **Program Belajar** (Calistung, Matematika SD, Matematika SMP, IPA Terpadu, Persiapan UTBK) lengkap dengan input nama program, jenjang (SD/SMP/SMA), pertemuan per bulan, dan tombol hapus.
+- Manajemen **Program Belajar** (Calistung, Matematika SD, Matematika SMP, IPA Terpadu, Persiapan UTBK) lengkap dengan input nama program, jenjang (SD/SMP), pertemuan per bulan, dan tombol hapus.
 - Menu pelengkap operasional bimbel: **Siswa & Wali**, **Tutor**, **Ruang Belajar**, **Kelompok Belajar**, **Jadwal**, **Tagihan SPP**, dan **Pembayaran**.
 
 ---
@@ -119,7 +119,7 @@ Jika Anda ingin mengeksekusi tabel secara manual di dashboard Neon:
    - Judul: *Data Program Belajar*
    - Subjudul: *Tarif tiap program ditetapkan pengelola di menu Tarif.*
    - Formulir *Tambah program* (Nama program, Jenjang dropdown, Pertemuan per bulan, Tombol Simpan).
-   - Tabel responsif dengan badge jenjang (SD, SMP, SMA) dan tombol Hapus berdesain merah pill.
+   - Tabel responsif dengan badge jenjang (SD, SMP) dan tombol Hapus berdesain merah pill.
 2. **Semua Menu Sidebar Aktif**:
    - **Siswa dan Wali**: Pendaftaran siswa baru, NIS otomatis, nama orang tua, dan tombol chat WhatsApp langsung.
    - **Tutor**: Manajemen nama pengajar, bidang keahlian, nomor telepon, dan status.

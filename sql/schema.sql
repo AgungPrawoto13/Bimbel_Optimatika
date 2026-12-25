@@ -7,7 +7,7 @@
 CREATE TABLE IF NOT EXISTS programs (
     id SERIAL PRIMARY KEY,
     name VARCHAR(150) NOT NULL,
-    level VARCHAR(60) NOT NULL, -- Prasekolah - SD I, Prasekolah - SD VI, SD I - VI, SMP I - III, SD, SMP, SMA
+    level VARCHAR(60) NOT NULL, -- Prasekolah - SD I, Prasekolah - SD VI, SD I - VI, SMP I - III, SD, SMP
     sessions_per_month INTEGER NOT NULL DEFAULT 8,
     price NUMERIC(12, 2),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS students (
     nis VARCHAR(50) UNIQUE NOT NULL,
     name VARCHAR(150) NOT NULL,
     gender VARCHAR(10) NOT NULL DEFAULT 'L', -- L / P
-    level VARCHAR(20) DEFAULT 'SD', -- SD, SMP, SMA
+    level VARCHAR(20) DEFAULT 'SD', -- SD, SMP
     guardian_name VARCHAR(150) NOT NULL,
     phone VARCHAR(30) NOT NULL,
     program_id INTEGER REFERENCES programs(id) ON DELETE SET NULL,
@@ -146,8 +146,7 @@ INSERT INTO programs (name, level, sessions_per_month) VALUES
 ('Calistung', 'SD', 8),
 ('Matematika SD', 'SD', 8),
 ('Matematika SMP', 'SMP', 8),
-('IPA Terpadu', 'SMP', 8),
-('Persiapan UTBK', 'SMA', 12)
+('IPA Terpadu', 'SMP', 8)
 ON CONFLICT DO NOTHING;
 
 -- Data Awal Tutor
@@ -169,13 +168,12 @@ INSERT INTO students (nis, name, gender, guardian_name, phone, program_id, statu
 ('OPT-2026-001', 'Ahmad Farhan', 'L', 'Bpk. Hendra', '081211112222', 1, 'Aktif'),
 ('OPT-2026-002', 'Nabila Putri', 'P', 'Ibu Ratna', '081333334444', 2, 'Aktif'),
 ('OPT-2026-003', 'Dimas Anggara', 'L', 'Bpk. Bambang', '085655556666', 3, 'Aktif'),
-('OPT-2026-004', 'Zahra Amelia', 'P', 'Ibu Dewi', '087777778888', 5, 'Aktif')
+('OPT-2026-004', 'Zahra Amelia', 'P', 'Ibu Dewi', '087777778888', 3, 'Aktif')
 ON CONFLICT DO NOTHING;
 
 -- Data Awal Tugas
 INSERT INTO assignments (title, program_id, tutor_id, due_date, description, total_students, submitted_count, status) VALUES
 ('Latihan Aljabar & Persamaan Linear Bab 4', 3, 1, 'Hari Ini, 23:59', 'Kerjakan soal 1-15 pada modul halaman 42.', 10, 8, 'Berjalan'),
 ('Membaca Lancar Suku Kata & Angka', 1, 1, 'Besok, 17:00', 'Latihan dikte 5 kalimat dan penjumlahan puluhan.', 5, 5, 'Selesai Dinilai'),
-('Simulasi Soal UTBK TPS Penalaran Matematika', 5, 3, '12 Nov 2026', 'Tryout online paket TPS 20 butir soal.', 4, 3, 'Perlu Koreksi'),
 ('Laporan Praktikum Sederhana Fluida Statis', 4, 2, '14 Nov 2026', 'Amati hukum Archimedes dengan air dan telur.', 6, 2, 'Berjalan')
 ON CONFLICT DO NOTHING;

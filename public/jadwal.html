@@ -8,6 +8,11 @@
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
   <link rel="stylesheet" href="css/style.css">
+  <style>
+    body.role-tutor .admin-only-jadwal {
+      display: none !important;
+    }
+  </style>
 </head>
 <body>
 
@@ -22,12 +27,12 @@
       <div class="top-header">
         <div>
           <h1 class="page-title">Jadwal Belajar</h1>
-          <p class="page-subtitle">Sebelum disimpan, sistem memeriksa bentrok ruang dan tutor pada hari yang sama.</p>
+          <p class="page-subtitle" id="jadwalSubtitle">Sebelum disimpan, sistem memeriksa bentrok ruang dan tutor pada hari yang sama.</p>
         </div>
       </div>
 
       <!-- CARD 1: FORM TAMBAH JADWAL -->
-      <div class="custom-card mb-4">
+      <div class="custom-card mb-4 admin-only-jadwal" id="cardTambahJadwal">
         <div class="card-heading">Tambah jadwal</div>
         <form id="formAddSchedule" onsubmit="event.preventDefault(); handleSimpanJadwal();">
           <!-- Baris 1 Input (5 Kolom: Kelompok, Tutor, Ruang, Hari, Mulai) -->
@@ -78,7 +83,25 @@
             <!-- Jam Mulai -->
             <div class="col">
               <label for="timeMulai" class="form-label-custom">Mulai</label>
-              <input type="time" class="form-control-custom" id="timeMulai" value="15:00" required>
+              <select class="form-select-custom" id="timeMulai" required>
+                <option value="08:00">08.00</option>
+                <option value="08:30">08.30</option>
+                <option value="09:00">09.00</option>
+                <option value="09:30">09.30</option>
+                <option value="10:00">10.00</option>
+                <option value="10:30">10.30</option>
+                <option value="11:00">11.00</option>
+                <option value="11:30">11.30</option>
+                <option value="12:00">12.00</option>
+                <option value="12:30">12.30</option>
+                <option value="13:00">13.00</option>
+                <option value="13:30">13.30</option>
+                <option value="14:00">14.00</option>
+                <option value="14:30" selected>14.30</option>
+                <option value="15:00">15.00</option>
+                <option value="15:30">15.30</option>
+                <option value="16:00">16.00</option>
+              </select>
             </div>
           </div>
 
@@ -86,7 +109,25 @@
           <div class="row g-3 mb-3">
             <div class="col-12 col-md-2" style="max-width: 20%;">
               <label for="timeSelesai" class="form-label-custom">Selesai</label>
-              <input type="time" class="form-control-custom" id="timeSelesai" value="16:30" required>
+              <select class="form-select-custom" id="timeSelesai" required>
+                <option value="08:00">08.00</option>
+                <option value="08:30">08.30</option>
+                <option value="09:00">09.00</option>
+                <option value="09:30">09.30</option>
+                <option value="10:00">10.00</option>
+                <option value="10:30">10.30</option>
+                <option value="11:00">11.00</option>
+                <option value="11:30">11.30</option>
+                <option value="12:00">12.00</option>
+                <option value="12:30">12.30</option>
+                <option value="13:00">13.00</option>
+                <option value="13:30">13.30</option>
+                <option value="14:00">14.00</option>
+                <option value="14:30">14.30</option>
+                <option value="15:00">15.00</option>
+                <option value="15:30">15.30</option>
+                <option value="16:00" selected>16.00</option>
+              </select>
             </div>
           </div>
 
@@ -110,31 +151,64 @@
                 <th style="width: 25%;">KELOMPOK</th>
                 <th style="width: 20%;">TUTOR</th>
                 <th style="width: 10%;">RUANG</th>
-                <th style="width: 10%; text-align: right; padding-right: 28px;"></th>
+                <th style="width: 10%; text-align: right; padding-right: 28px;" class="admin-only-jadwal"></th>
               </tr>
             </thead>
             <tbody id="scheduleListBody">
               <!-- DATA_JADWAL_START -->
-              <tr data-hari="Senin" data-ruang="RUANG A" data-tutor="Kak Budi Santoso, S.Pd." data-waktu="08:00–10:30">
+              <tr data-hari="Senin" data-ruang="RUANG B" data-tutor="Kak Siti Aminah, M.Si." data-waktu="08:00–10:00">
                 <td><strong>Senin</strong></td>
-                <td>08:00–10:30</td>
-                <td>FONKA ( Fondasi Matematika )</td>
-                <td>Kak Budi Santoso, S.Pd.</td>
-                <td>RUANG A</td>
-                <td class="text-end pe-4">
-                  <button type="button" class="btn-edit-pill" onclick="bukaModalEditJadwal(5, 'Senin', '08:00', '10:30', 9, 1, 4)">Edit</button>
-                  <button type="button" class="btn-delete-pill" onclick="hapusJadwal(this, 'Senin - FONKA ( Fondasi Matematika )', 5)">Hapus</button>
+                <td>08:00–10:00</td>
+                <td>PRIME ( English )</td>
+                <td>Kak Siti Aminah, M.Si.</td>
+                <td>RUANG B</td>
+                <td class="text-end pe-4 admin-only-jadwal">
+                  <button type="button" class="btn-edit-pill" onclick="bukaModalEditJadwal(8, 'Senin', '08:00', '10:00', 11, 2, 5)">Edit</button>
+                  <button type="button" class="btn-delete-pill" onclick="hapusJadwal(this, 'Senin - PRIME ( English )', 8)">Hapus</button>
                 </td>
               </tr>
-              <tr data-hari="Senin" data-ruang="RUANG A" data-tutor="Mas Gibran" data-waktu="15:00–16:30">
+              <tr data-hari="Senin" data-ruang="RUANG A" data-tutor="Bu Sri Yatun" data-waktu="08:30–10:00">
                 <td><strong>Senin</strong></td>
-                <td>15:00–16:30</td>
-                <td>MATIK SD ( Mahir Matematika )</td>
-                <td>Mas Gibran</td>
+                <td>08:30–10:00</td>
+                <td>SADHA SD ( Sains Dan Bahasa )</td>
+                <td>Bu Sri Yatun</td>
                 <td>RUANG A</td>
-                <td class="text-end pe-4">
-                  <button type="button" class="btn-edit-pill" onclick="bukaModalEditJadwal(4, 'Senin', '15:00', '16:30', 10, 4, 4)">Edit</button>
-                  <button type="button" class="btn-delete-pill" onclick="hapusJadwal(this, 'Senin - MATIK SD ( Mahir Matematika )', 4)">Hapus</button>
+                <td class="text-end pe-4 admin-only-jadwal">
+                  <button type="button" class="btn-edit-pill" onclick="bukaModalEditJadwal(7, 'Senin', '08:30', '10:00', 12, 8, 4)">Edit</button>
+                  <button type="button" class="btn-delete-pill" onclick="hapusJadwal(this, 'Senin - SADHA SD ( Sains Dan Bahasa )', 7)">Hapus</button>
+                </td>
+              </tr>
+              <tr data-hari="Senin" data-ruang="RUANG B" data-tutor="Mas Gibran" data-waktu="10:00–13:00">
+                <td><strong>Senin</strong></td>
+                <td>10:00–13:00</td>
+                <td>SADHA SMP ( Sains Dan Bahasa )</td>
+                <td>Mas Gibran</td>
+                <td>RUANG B</td>
+                <td class="text-end pe-4 admin-only-jadwal">
+                  <button type="button" class="btn-edit-pill" onclick="bukaModalEditJadwal(9, 'Senin', '10:00', '13:00', 13, 4, 5)">Edit</button>
+                  <button type="button" class="btn-delete-pill" onclick="hapusJadwal(this, 'Senin - SADHA SMP ( Sains Dan Bahasa )', 9)">Hapus</button>
+                </td>
+              </tr>
+              <tr data-hari="Selasa" data-ruang="RUANG C" data-tutor="Mis Rika Yunita" data-waktu="15:00–16:30">
+                <td><strong>Selasa</strong></td>
+                <td>15:00–16:30</td>
+                <td>PANCA ( Pandai Membaca )</td>
+                <td>Mis Rika Yunita</td>
+                <td>RUANG C</td>
+                <td class="text-end pe-4 admin-only-jadwal">
+                  <button type="button" class="btn-edit-pill" onclick="bukaModalEditJadwal(11, 'Selasa', '15:00', '16:30', 15, 7, 6)">Edit</button>
+                  <button type="button" class="btn-delete-pill" onclick="hapusJadwal(this, 'Selasa - PANCA ( Pandai Membaca )', 11)">Hapus</button>
+                </td>
+              </tr>
+              <tr data-hari="Jumat" data-ruang="RUANG C" data-tutor="Kak Siti Aminah, M.Si." data-waktu="13:30–16:30">
+                <td><strong>Jumat</strong></td>
+                <td>13:30–16:30</td>
+                <td>PRIME ( English )</td>
+                <td>Kak Siti Aminah, M.Si.</td>
+                <td>RUANG C</td>
+                <td class="text-end pe-4 admin-only-jadwal">
+                  <button type="button" class="btn-edit-pill" onclick="bukaModalEditJadwal(10, 'Jumat', '13:30', '16:30', 11, 2, 6)">Edit</button>
+                  <button type="button" class="btn-delete-pill" onclick="hapusJadwal(this, 'Jumat - PRIME ( English )', 10)">Hapus</button>
                 </td>
               </tr>
               <!-- DATA_JADWAL_END -->
@@ -147,7 +221,7 @@
   </div>
 
   <!-- MODAL EDIT JADWAL (BOOTSTRAP 5) -->
-  <div class="modal fade" id="modalEditJadwal" tabindex="-1" aria-labelledby="modalEditJadwalLabel" aria-hidden="true">
+  <div class="modal fade admin-only-jadwal" id="modalEditJadwal" tabindex="-1" aria-labelledby="modalEditJadwalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
       <div class="modal-content" style="border-radius: 16px; border: 1px solid var(--card-border); box-shadow: 0 10px 30px rgba(0,0,0,0.08);">
         <div class="modal-header" style="border-bottom: 1px solid #f1f5f9; padding: 20px 24px;">
@@ -188,11 +262,47 @@
               </div>
               <div class="col-6 col-md-4">
                 <label for="editTimeMulai" class="form-label-custom">Mulai</label>
-                <input type="time" class="form-control-custom w-100" id="editTimeMulai" required>
+                <select class="form-select-custom w-100" id="editTimeMulai" required>
+                  <option value="08:00">08.00</option>
+                  <option value="08:30">08.30</option>
+                  <option value="09:00">09.00</option>
+                  <option value="09:30">09.30</option>
+                  <option value="10:00">10.00</option>
+                  <option value="10:30">10.30</option>
+                  <option value="11:00">11.00</option>
+                  <option value="11:30">11.30</option>
+                  <option value="12:00">12.00</option>
+                  <option value="12:30">12.30</option>
+                  <option value="13:00">13.00</option>
+                  <option value="13:30">13.30</option>
+                  <option value="14:00">14.00</option>
+                  <option value="14:30">14.30</option>
+                  <option value="15:00">15.00</option>
+                  <option value="15:30">15.30</option>
+                  <option value="16:00">16.00</option>
+                </select>
               </div>
               <div class="col-6 col-md-4">
                 <label for="editTimeSelesai" class="form-label-custom">Selesai</label>
-                <input type="time" class="form-control-custom w-100" id="editTimeSelesai" required>
+                <select class="form-select-custom w-100" id="editTimeSelesai" required>
+                  <option value="08:00">08.00</option>
+                  <option value="08:30">08.30</option>
+                  <option value="09:00">09.00</option>
+                  <option value="09:30">09.30</option>
+                  <option value="10:00">10.00</option>
+                  <option value="10:30">10.30</option>
+                  <option value="11:00">11.00</option>
+                  <option value="11:30">11.30</option>
+                  <option value="12:00">12.00</option>
+                  <option value="12:30">12.30</option>
+                  <option value="13:00">13.00</option>
+                  <option value="13:30">13.30</option>
+                  <option value="14:00">14.00</option>
+                  <option value="14:30">14.30</option>
+                  <option value="15:00">15.00</option>
+                  <option value="15:30">15.30</option>
+                  <option value="16:00">16.00</option>
+                </select>
               </div>
             </div>
           </div>
@@ -212,6 +322,37 @@
   <script>
     // 1. Aktifkan menu 'Jadwal' di sidebar
     renderSidebar('jadwal');
+
+    const IS_TUTOR = (localStorage.getItem('optimatika_role') || '').toLowerCase() === 'tutor';
+    const CURRENT_TUTOR_NAME = (localStorage.getItem('optimatika_tutor_name') || localStorage.getItem('optimatika_label') || '').trim();
+
+    function normalizeTutorName(name) {
+      return String(name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    }
+
+    function filterStaticRowsForTutor() {
+      if (!IS_TUTOR) return;
+      const tbody = document.getElementById('scheduleListBody');
+      if (!tbody) return;
+      const targetNorm = normalizeTutorName(CURRENT_TUTOR_NAME);
+      const rows = Array.from(tbody.querySelectorAll('tr[data-tutor]'));
+      if (rows.length === 0) return;
+      let visibleCount = 0;
+      rows.forEach(tr => {
+        const match = normalizeTutorName(tr.getAttribute('data-tutor')) === targetNorm;
+        tr.style.display = match ? '' : 'none';
+        if (match) visibleCount++;
+      });
+      if (visibleCount === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="text-center py-4 text-muted">Belum ada jadwal mengajar untuk <strong>${escapeHtml(CURRENT_TUTOR_NAME)}</strong>.</td></tr>`;
+      }
+    }
+
+    if (IS_TUTOR) {
+      document.body.classList.add('role-tutor');
+      const subEl = document.getElementById('jadwalSubtitle');
+      if (subEl) subEl.innerHTML = `Jadwal mengajar khusus untuk <strong>${escapeHtml(CURRENT_TUTOR_NAME)}</strong> (mode hanya lihat).`;
+    }
 
     const API_BASE = (window.location.protocol === 'file:') ? 'http://localhost:8000' : '';
 
@@ -254,12 +395,20 @@
 
     function renderScheduleRows(schedules) {
       const tbody = document.getElementById('scheduleListBody');
-      if (!schedules || schedules.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted">Belum ada data jadwal di database Neon.</td></tr>';
+      let list = schedules || [];
+      if (IS_TUTOR) {
+        const targetNorm = normalizeTutorName(CURRENT_TUTOR_NAME);
+        list = list.filter(s => normalizeTutorName(s.tutor_name) === targetNorm);
+      }
+      if (list.length === 0) {
+        const msg = IS_TUTOR
+          ? `Belum ada jadwal mengajar untuk <strong>${escapeHtml(CURRENT_TUTOR_NAME)}</strong>.`
+          : 'Belum ada data jadwal di database Neon.';
+        tbody.innerHTML = `<tr><td colspan="${IS_TUTOR ? 5 : 6}" class="text-center py-4 text-muted">${msg}</td></tr>`;
         return;
       }
 
-      tbody.innerHTML = schedules.map(s => {
+      tbody.innerHTML = list.map(s => {
         const waktu = `${s.start_time || ''}–${s.end_time || ''}`;
         const kelompok = s.program_name || s.group_name || '-';
         const tutor = s.tutor_name || '-';
@@ -271,6 +420,11 @@
         const progId = Number(s.program_id || 0);
         const tutorId = Number(s.tutor_id || 0);
         const roomId = Number(s.room_id || 0);
+        const aksiCell = IS_TUTOR ? '' : `
+            <td class="text-end pe-4 admin-only-jadwal">
+              <button type="button" class="btn-edit-pill" onclick="bukaModalEditJadwal(${Number(s.schedule_id)}, '${jsDay}', '${startTime}', '${endTime}', ${progId}, ${tutorId}, ${roomId})">Edit</button>
+              <button type="button" class="btn-delete-pill" onclick="hapusJadwal(this, '${jsInfo}', ${Number(s.schedule_id)})">Hapus</button>
+            </td>`;
 
         return `
           <tr data-hari="${escapeHtml(s.day)}" data-ruang="${escapeHtml(ruang)}" data-tutor="${escapeHtml(tutor)}" data-waktu="${escapeHtml(waktu)}">
@@ -278,11 +432,7 @@
             <td>${escapeHtml(waktu)}</td>
             <td>${escapeHtml(kelompok)}</td>
             <td>${escapeHtml(tutor)}</td>
-            <td>${escapeHtml(ruang)}</td>
-            <td class="text-end pe-4">
-              <button type="button" class="btn-edit-pill" onclick="bukaModalEditJadwal(${Number(s.schedule_id)}, '${jsDay}', '${startTime}', '${endTime}', ${progId}, ${tutorId}, ${roomId})">Edit</button>
-              <button type="button" class="btn-delete-pill" onclick="hapusJadwal(this, '${jsInfo}', ${Number(s.schedule_id)})">Hapus</button>
-            </td>
+            <td>${escapeHtml(ruang)}</td>${aksiCell}
           </tr>
         `;
       }).join('');
@@ -375,12 +525,26 @@
       }
     }
 
+    function setSelectTimeValue(selectId, value) {
+      const sel = document.getElementById(selectId);
+      if (!sel) return;
+      const clean = String(value || '').trim().replace('.', ':');
+      if (clean && !Array.from(sel.options).some(opt => opt.value === clean)) {
+        const extra = document.createElement('option');
+        extra.value = clean;
+        extra.textContent = clean.replace(':', '.');
+        sel.appendChild(extra);
+      }
+      if (clean) sel.value = clean;
+    }
+
     // 2. Fungsi Buka Modal Edit Jadwal
     function bukaModalEditJadwal(scheduleId, day, start, end, programId, tutorId, roomId) {
+      if (IS_TUTOR) return;
       document.getElementById('editScheduleId').value = scheduleId || '';
       document.getElementById('editSelectHari').value = day || 'Senin';
-      document.getElementById('editTimeMulai').value = start || '15:00';
-      document.getElementById('editTimeSelesai').value = end || '16:30';
+      setSelectTimeValue('editTimeMulai', start || '14:30');
+      setSelectTimeValue('editTimeSelesai', end || '16:00');
 
       // Pastikan dropdown edit terisi jika belum
       const editSelKelompok = document.getElementById('editSelectKelompok');
@@ -409,6 +573,7 @@
 
     // 3. Simpan Perubahan Edit Jadwal ke Neon PostgreSQL
     async function handleSimpanEditJadwal() {
+      if (IS_TUTOR) return;
       const scheduleId = document.getElementById('editScheduleId').value;
       const programId = document.getElementById('editSelectKelompok').value;
       const tutorId = document.getElementById('editSelectTutor').value;
@@ -462,6 +627,7 @@
 
     // 2. Fungsi Pemeriksaan Bentrok & Simpan Jadwal ke Neon PostgreSQL
     async function handleSimpanJadwal() {
+      if (IS_TUTOR) return;
       const programId = document.getElementById('selectKelompok').value;
       const tutorId = document.getElementById('selectTutor').value;
       const roomId = document.getElementById('selectRuang').value;
@@ -503,6 +669,7 @@
 
     // 3. Fungsi Hapus Jadwal dari Neon PostgreSQL
     async function hapusJadwal(buttonElement, infoJadwal, scheduleId) {
+      if (IS_TUTOR) return;
       if (!confirm(`Yakin ingin menghapus jadwal "${infoJadwal}" dari database Neon?`)) {
         return;
       }
@@ -520,7 +687,10 @@
       }
     }
 
-    document.addEventListener('DOMContentLoaded', muatJadwalDariNeon);
+    document.addEventListener('DOMContentLoaded', () => {
+      filterStaticRowsForTutor();
+      muatJadwalDariNeon();
+    });
   </script>
 </body>
 </html>
