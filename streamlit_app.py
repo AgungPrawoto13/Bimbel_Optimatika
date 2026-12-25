@@ -3990,7 +3990,7 @@ elif menu == "Siswa dan Wali":
                         st.error(f"Gagal menambahkan siswa: {e}")
 
     # FILTER PENCARIAN
-    display_students = students
+    display_students = list(students)
     if search_query and search_query.strip():
         q = search_query.strip().lower()
         display_students = [
@@ -4002,6 +4002,61 @@ elif menu == "Siswa dan Wali":
             or q in str(s.get("level", "")).lower()
             or q in str(s.get("program_name", "")).lower()
         ]
+
+    # TOOLBAR SORTIR DATA SISWA
+    SORT_SISWA_OPTIONS = [
+        "Default (Urutan ID)",
+        "Jenjang (SD → SMP)",
+        "Jenjang (SMP → SD)",
+        "Nama Siswa (A → Z)",
+    ]
+    if "sort_siswa_select" not in st.session_state:
+        st.session_state["sort_siswa_select"] = SORT_SISWA_OPTIONS[0]
+
+    def _toggle_sort_jenjang():
+        if st.session_state.get("sort_siswa_select") == "Jenjang (SD → SMP)":
+            st.session_state["sort_siswa_select"] = "Jenjang (SMP → SD)"
+        else:
+            st.session_state["sort_siswa_select"] = "Jenjang (SD → SMP)"
+
+    sort_col1, sort_col2, sort_col3 = st.columns([2.2, 1.4, 4.4])
+    with sort_col1:
+        sel_sort_siswa = st.selectbox(
+            "Urutkan data",
+            SORT_SISWA_OPTIONS,
+            key="sort_siswa_select",
+            label_visibility="collapsed",
+        )
+    with sort_col2:
+        st.button(
+            "⇅ Sortir Jenjang",
+            key="btn_toggle_sort_jenjang",
+            on_click=_toggle_sort_jenjang,
+            use_container_width=True,
+        )
+    with sort_col3:
+        st.markdown(
+            f"<div style='padding-top: 10px; font-size: 12.5px; color: #64748b;'>"
+            f"Menampilkan <strong>{len(display_students)}</strong> siswa · Urutan: <strong>{html.escape(sel_sort_siswa)}</strong></div>",
+            unsafe_allow_html=True,
+        )
+
+    def _jenjang_rank(stu_row, reverse=False):
+        lvl = str(stu_row.get("level") or "").strip().upper()
+        if "SD" in lvl:
+            r = 0
+        elif "SMP" in lvl:
+            r = 1
+        else:
+            r = 2
+        return (-r if (reverse and r < 2) else r, str(stu_row.get("name") or "").strip().lower())
+
+    if sel_sort_siswa == "Jenjang (SD → SMP)":
+        display_students = sorted(display_students, key=lambda x: _jenjang_rank(x, reverse=False))
+    elif sel_sort_siswa == "Jenjang (SMP → SD)":
+        display_students = sorted(display_students, key=lambda x: _jenjang_rank(x, reverse=True))
+    elif sel_sort_siswa == "Nama Siswa (A → Z)":
+        display_students = sorted(display_students, key=lambda x: str(x.get("name") or "").strip().lower())
 
     # CARD 2: TABEL DATA SISWA
     with st.container(border=True):
