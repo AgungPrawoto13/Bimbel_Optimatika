@@ -146,11 +146,12 @@
           <table class="custom-table" id="tableJadwal">
             <thead>
               <tr>
-                <th style="width: 15%;">HARI</th>
-                <th style="width: 20%;">WAKTU</th>
-                <th style="width: 25%;">KELOMPOK</th>
-                <th style="width: 20%;">TUTOR</th>
-                <th style="width: 10%;">RUANG</th>
+                <th style="width: 5%;">NO</th>
+                <th style="width: 13%;">HARI</th>
+                <th style="width: 18%;">WAKTU</th>
+                <th style="width: 24%;">KELOMPOK</th>
+                <th style="width: 19%;">TUTOR</th>
+                <th style="width: 11%;">RUANG</th>
                 <th style="width: 10%; text-align: right; padding-right: 28px;" class="admin-only-jadwal"></th>
               </tr>
             </thead>
@@ -331,20 +332,29 @@
     }
 
     function filterStaticRowsForTutor() {
-      if (!IS_TUTOR) return;
       const tbody = document.getElementById('scheduleListBody');
       if (!tbody) return;
-      const targetNorm = normalizeTutorName(CURRENT_TUTOR_NAME);
       const rows = Array.from(tbody.querySelectorAll('tr[data-tutor]'));
       if (rows.length === 0) return;
+
+      const targetNorm = normalizeTutorName(CURRENT_TUTOR_NAME);
       let visibleCount = 0;
       rows.forEach(tr => {
-        const match = normalizeTutorName(tr.getAttribute('data-tutor')) === targetNorm;
+        const match = !IS_TUTOR || normalizeTutorName(tr.getAttribute('data-tutor')) === targetNorm;
         tr.style.display = match ? '' : 'none';
-        if (match) visibleCount++;
+        if (match) {
+          visibleCount++;
+          let noCell = tr.querySelector('td.col-no');
+          if (!noCell) {
+            noCell = document.createElement('td');
+            noCell.className = 'col-no text-muted fw-semibold';
+            tr.insertBefore(noCell, tr.firstChild);
+          }
+          noCell.textContent = String(visibleCount);
+        }
       });
-      if (visibleCount === 0) {
-        tbody.innerHTML = `<tr><td colspan="5" class="text-center py-4 text-muted">Belum ada jadwal mengajar untuk <strong>${escapeHtml(CURRENT_TUTOR_NAME)}</strong>.</td></tr>`;
+      if (IS_TUTOR && visibleCount === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="text-center py-4 text-muted">Belum ada jadwal mengajar untuk <strong>${escapeHtml(CURRENT_TUTOR_NAME)}</strong>.</td></tr>`;
       }
     }
 
@@ -404,11 +414,11 @@
         const msg = IS_TUTOR
           ? `Belum ada jadwal mengajar untuk <strong>${escapeHtml(CURRENT_TUTOR_NAME)}</strong>.`
           : 'Belum ada data jadwal di database Neon.';
-        tbody.innerHTML = `<tr><td colspan="${IS_TUTOR ? 5 : 6}" class="text-center py-4 text-muted">${msg}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="${IS_TUTOR ? 6 : 7}" class="text-center py-4 text-muted">${msg}</td></tr>`;
         return;
       }
 
-      tbody.innerHTML = list.map(s => {
+      tbody.innerHTML = list.map((s, idx) => {
         const waktu = `${s.start_time || ''}–${s.end_time || ''}`;
         const kelompok = s.program_name || s.group_name || '-';
         const tutor = s.tutor_name || '-';
@@ -428,6 +438,7 @@
 
         return `
           <tr data-hari="${escapeHtml(s.day)}" data-ruang="${escapeHtml(ruang)}" data-tutor="${escapeHtml(tutor)}" data-waktu="${escapeHtml(waktu)}">
+            <td class="col-no text-muted fw-semibold">${idx + 1}</td>
             <td><strong>${escapeHtml(s.day)}</strong></td>
             <td>${escapeHtml(waktu)}</td>
             <td>${escapeHtml(kelompok)}</td>

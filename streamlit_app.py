@@ -1409,6 +1409,127 @@ def _time_selectbox(label, default_val="08:00", key=None):
         format_func=lambda t: t.replace(":", "."),
     )
 
+def _render_live_wib_clock(theme="light", align="right"):
+    """Menampilkan jam & tanggal Indonesia (WIB / Asia/Jakarta) secara realtime setiap detik."""
+    now_wib = datetime.now(timezone(timedelta(hours=7)))
+    bulan_id = {
+        1: "Januari", 2: "Februari", 3: "Maret", 4: "April",
+        5: "Mei", 6: "Juni", 7: "Juli", 8: "Agustus",
+        9: "September", 10: "Oktober", 11: "November", 12: "Desember",
+    }
+    hari_id = database.HARI_ID.get(now_wib.weekday(), "Senin")
+    init_date = f"{hari_id}, {now_wib.day} {bulan_id.get(now_wib.month, '')} {now_wib.year}"
+    init_time = now_wib.strftime("%H:%M:%S WIB")
+
+    if theme == "dark":
+        bg = "rgba(255,255,255,0.12)"
+        border = "rgba(255,255,255,0.18)"
+        text_color = "#f1f5f9"
+        sep_color = "rgba(255,255,255,0.45)"
+    else:
+        bg = "#f8fafc"
+        border = "#e2e8f0"
+        text_color = "#1e293b"
+        sep_color = "#94a3b8"
+
+    justify = {"left": "flex-start", "center": "center", "right": "flex-end"}.get(align, "flex-end")
+
+    clock_html = f"""
+    <!DOCTYPE html>
+    <html lang="id">
+    <head>
+      <meta charset="UTF-8">
+      <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700&display=swap');
+        html, body {{
+          margin: 0;
+          padding: 0;
+          background: transparent;
+          font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+          overflow: hidden;
+        }}
+        .wrap {{
+          display: flex;
+          justify-content: {justify};
+          align-items: center;
+          height: 36px;
+        }}
+        .pill {{
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          padding: 5px 14px;
+          border-radius: 9999px;
+          font-size: 12.5px;
+          font-weight: 500;
+          background: {bg};
+          border: 1px solid {border};
+          color: {text_color};
+          white-space: nowrap;
+        }}
+        .dot {{
+          width: 7px;
+          height: 7px;
+          border-radius: 50%;
+          background: #22c55e;
+          box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.22);
+          animation: pulse 1.8s infinite;
+          flex-shrink: 0;
+        }}
+        .sep {{ color: {sep_color}; }}
+        .time {{ font-weight: 700; font-variant-numeric: tabular-nums; }}
+        @keyframes pulse {{
+          0%, 100% {{ opacity: 1; }}
+          50% {{ opacity: 0.45; }}
+        }}
+      </style>
+    </head>
+    <body>
+      <div class="wrap">
+        <span class="pill">
+          <span class="dot"></span>
+          <span id="liveDate">{html.escape(init_date)}</span>
+          <span class="sep">&middot;</span>
+          <span class="time" id="liveTime">{html.escape(init_time)}</span>
+        </span>
+      </div>
+      <script>
+        const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+        const months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+        function tick() {{
+          const now = new Date();
+          const parts = new Intl.DateTimeFormat('en-GB', {{
+            timeZone: 'Asia/Jakarta',
+            weekday: 'short',
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: false
+          }}).formatToParts(now);
+          const get = (t) => (parts.find(p => p.type === t) || {{}}).value || '';
+          const mapDay = {{ Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 }};
+          const dIdx = mapDay[get('weekday')];
+          const dayName = dIdx !== undefined ? days[dIdx] : '';
+          const dayNum = parseInt(get('day'), 10);
+          const monthNum = parseInt(get('month'), 10);
+          const yearNum = get('year');
+          const hour = get('hour') === '24' ? '00' : get('hour');
+          const min = get('minute');
+          const sec = get('second');
+          document.getElementById('liveDate').textContent = `${{dayName}}, ${{dayNum}} ${{months[monthNum - 1] || ''}} ${{yearNum}}`;
+          document.getElementById('liveTime').textContent = `${{hour}}:${{min}}:${{sec}} WIB`;
+        }}
+        tick();
+        setInterval(tick, 1000);
+      </script>
+    </body>
+    </html>
+    """
+    components.html(clock_html, height=40, scrolling=False)
+
 USER_ACCOUNTS = {
     "admin": {
         "password": "admin123",
@@ -1867,9 +1988,11 @@ if menu == "Program":
         st.markdown('<div class="table-card-marker"></div>', unsafe_allow_html=True)
 
         # Header Tabel
-        th1, th2, th3, th4 = st.columns([4.0, 2.8, 1.7, 1.5])
+        th0, th1, th2, th3, th4 = st.columns([0.55, 3.8, 2.7, 1.55, 1.4])
+        with th0:
+            st.markdown('<div class="table-th table-header-marker">NO</div>', unsafe_allow_html=True)
         with th1:
-            st.markdown('<div class="table-th table-header-marker">PROGRAM</div>', unsafe_allow_html=True)
+            st.markdown('<div class="table-th">PROGRAM</div>', unsafe_allow_html=True)
         with th2:
             st.markdown('<div class="table-th">JENJANG</div>', unsafe_allow_html=True)
         with th3:
@@ -1885,8 +2008,10 @@ if menu == "Program":
                 unsafe_allow_html=True,
             )
         else:
-            for p in programs:
-                r1, r2, r3, r4 = st.columns([4.0, 2.8, 1.7, 1.5])
+            for idx_no, p in enumerate(programs, start=1):
+                r0, r1, r2, r3, r4 = st.columns([0.55, 3.8, 2.7, 1.55, 1.4])
+                with r0:
+                    st.markdown(f'<div class="table-text-cell" style="color:#64748b; font-weight:600;">{idx_no}</div>', unsafe_allow_html=True)
                 with r1:
                     safe_name = html.escape(str(p['name']))
                     st.markdown(f'<div class="program-name-cell">{safe_name}</div>', unsafe_allow_html=True)
@@ -2093,9 +2218,11 @@ elif menu == "Tutor":
         st.markdown('<div class="table-card-marker"></div>', unsafe_allow_html=True)
 
         # Header Tabel
-        th1, th2, th3, th4, th5 = st.columns([2.8, 2.3, 2.2, 1.0, 1.7])
+        th0, th1, th2, th3, th4, th5 = st.columns([0.55, 2.6, 2.2, 2.05, 1.0, 1.6])
+        with th0:
+            st.markdown('<div class="table-th table-header-marker">NO</div>', unsafe_allow_html=True)
         with th1:
-            st.markdown('<div class="table-th table-header-marker">TUTOR</div>', unsafe_allow_html=True)
+            st.markdown('<div class="table-th">TUTOR</div>', unsafe_allow_html=True)
         with th2:
             st.markdown('<div class="table-th">MATA PELAJARAN</div>', unsafe_allow_html=True)
         with th3:
@@ -2114,8 +2241,10 @@ elif menu == "Tutor":
                 unsafe_allow_html=True,
             )
         else:
-            for t in tutors:
-                r1, r2, r3, r4, r5 = st.columns([2.8, 2.3, 2.2, 1.0, 1.7])
+            for idx_no, t in enumerate(tutors, start=1):
+                r0, r1, r2, r3, r4, r5 = st.columns([0.55, 2.6, 2.2, 2.05, 1.0, 1.6])
+                with r0:
+                    st.markdown(f'<div class="table-text-cell" style="color:#64748b; font-weight:600;">{idx_no}</div>', unsafe_allow_html=True)
                 with r1:
                     st.markdown(
                         f'<div class="program-name-cell">{html.escape(str(t["name"]))}</div>',
@@ -2275,9 +2404,11 @@ elif menu == "Ruang Belajar":
         with st.container(border=True):
             st.markdown('<div class="table-card-marker"></div>', unsafe_allow_html=True)
 
-            th1, th2, th3, th4, th5, th6 = st.columns([2.4, 2.5, 1.1, 1.6, 1.2, 1.2])
+            th0, th1, th2, th3, th4, th5, th6 = st.columns([0.55, 2.25, 2.35, 1.05, 1.5, 1.15, 1.15])
+            with th0:
+                st.markdown('<div class="table-th table-header-marker">NO</div>', unsafe_allow_html=True)
             with th1:
-                st.markdown('<div class="table-th table-header-marker">TUTOR</div>', unsafe_allow_html=True)
+                st.markdown('<div class="table-th">TUTOR</div>', unsafe_allow_html=True)
             with th2:
                 st.markdown('<div class="table-th">MATA PELAJARAN</div>', unsafe_allow_html=True)
             with th3:
@@ -2298,8 +2429,10 @@ elif menu == "Ruang Belajar":
                     unsafe_allow_html=True,
                 )
             else:
-                for s in schedules:
-                    r1, r2, r3, r4, r5, r6 = st.columns([2.4, 2.5, 1.1, 1.6, 1.2, 1.2])
+                for idx_no, s in enumerate(schedules, start=1):
+                    r0, r1, r2, r3, r4, r5, r6 = st.columns([0.55, 2.25, 2.35, 1.05, 1.5, 1.15, 1.15])
+                    with r0:
+                        st.markdown(f'<div class="table-text-cell" style="color:#64748b; font-weight:600;">{idx_no}</div>', unsafe_allow_html=True)
                     with r1:
                         st.markdown(
                             f'<div class="program-name-cell">{html.escape(str(s["tutor_name"]))}</div>',
@@ -2475,9 +2608,11 @@ elif menu == "Jadwal":
         with st.container(border=True):
             st.markdown('<div class="table-card-marker"></div>', unsafe_allow_html=True)
 
-            th1, th2, th3, th4, th5 = st.columns([1.4, 1.8, 2.7, 2.4, 1.7])
+            th0, th1, th2, th3, th4, th5 = st.columns([0.6, 1.3, 1.7, 2.55, 2.25, 1.6])
+            with th0:
+                st.markdown('<div class="table-th table-header-marker">NO</div>', unsafe_allow_html=True)
             with th1:
-                st.markdown('<div class="table-th table-header-marker">HARI</div>', unsafe_allow_html=True)
+                st.markdown('<div class="table-th">HARI</div>', unsafe_allow_html=True)
             with th2:
                 st.markdown('<div class="table-th">WAKTU</div>', unsafe_allow_html=True)
             with th3:
@@ -2494,8 +2629,10 @@ elif menu == "Jadwal":
                     unsafe_allow_html=True,
                 )
             else:
-                for s in tutor_schedules:
-                    r1, r2, r3, r4, r5 = st.columns([1.4, 1.8, 2.7, 2.4, 1.7])
+                for idx_no, s in enumerate(tutor_schedules, start=1):
+                    r0, r1, r2, r3, r4, r5 = st.columns([0.6, 1.3, 1.7, 2.55, 2.25, 1.6])
+                    with r0:
+                        st.markdown(f'<div class="table-text-cell" style="color:#64748b; font-weight:600;">{idx_no}</div>', unsafe_allow_html=True)
                     with r1:
                         st.markdown(
                             f'<div class="program-name-cell">{html.escape(str(s["day"]))}</div>',
@@ -2746,9 +2883,11 @@ elif menu == "Jadwal":
             with st.container(border=True):
                 st.markdown('<div class="table-card-marker"></div>', unsafe_allow_html=True)
 
-                th1, th2, th3, th4, th5, th6 = st.columns([1.3, 1.7, 2.3, 1.9, 1.1, 1.7])
+                th0, th1, th2, th3, th4, th5, th6 = st.columns([0.55, 1.15, 1.6, 2.15, 1.8, 1.05, 1.7])
+                with th0:
+                    st.markdown('<div class="table-th table-header-marker">NO</div>', unsafe_allow_html=True)
                 with th1:
-                    st.markdown('<div class="table-th table-header-marker">HARI</div>', unsafe_allow_html=True)
+                    st.markdown('<div class="table-th">HARI</div>', unsafe_allow_html=True)
                 with th2:
                     st.markdown('<div class="table-th">WAKTU</div>', unsafe_allow_html=True)
                 with th3:
@@ -2767,8 +2906,10 @@ elif menu == "Jadwal":
                         unsafe_allow_html=True,
                     )
                 else:
-                    for s in all_schedules:
-                        r1, r2, r3, r4, r5, r6 = st.columns([1.3, 1.7, 2.3, 1.9, 1.1, 1.7])
+                    for idx_no, s in enumerate(all_schedules, start=1):
+                        r0, r1, r2, r3, r4, r5, r6 = st.columns([0.55, 1.15, 1.6, 2.15, 1.8, 1.05, 1.7])
+                        with r0:
+                            st.markdown(f'<div class="table-text-cell" style="color:#64748b; font-weight:600;">{idx_no}</div>', unsafe_allow_html=True)
                         with r1:
                             st.markdown(
                                 f'<div class="program-name-cell">{html.escape(str(s["day"]))}</div>',
@@ -2820,17 +2961,23 @@ elif menu == "Jadwal":
             # CARD 1: FORM BUAT JADWAL PENGGANTI (SISWA BERHALANGAN / INHAL)
             with st.container(border=True):
                 st.markdown('<div class="form-card-marker"></div>', unsafe_allow_html=True)
-                st.markdown("""
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; flex-wrap: wrap; gap: 8px;">
-                        <div class="card-heading" style="margin-bottom: 0;">🔄 Buat Jadwal Baru untuk Siswa Berhalangan (Inhal)</div>
-                        <span style="background-color: #eff6ff; color: #1d4ed8; font-weight: 600; border: 1px solid #bfdbfe; padding: 4px 12px; border-radius: 20px; font-size: 12px;">
-                            🛡️ Tersimpan di Neon &amp; Anti-Bentrok
-                        </span>
-                    </div>
-                    <p style="font-size: 13px; color: #64748b; margin-bottom: 14px;">
-                        Pilih siswa yang berhalangan hadir, lalu tentukan apakah ingin <strong>membuat jadwal baru khusus</strong> (jam, ruang &amp; tutor tersendiri) atau <strong>menggabungkan ke kelompok belajar</strong> yang kuotanya masih tersedia.
-                    </p>
-                """, unsafe_allow_html=True)
+                ih_hdr_l, ih_hdr_r = st.columns([3.0, 2.0])
+                with ih_hdr_l:
+                    st.markdown("""
+                        <div class="card-heading" style="margin-bottom: 4px;">🔄 Buat Jadwal Baru untuk Siswa Berhalangan (Inhal)</div>
+                        <p style="font-size: 13px; color: #64748b; margin-bottom: 6px;">
+                            Pilih siswa yang berhalangan hadir, lalu tentukan apakah ingin <strong>membuat jadwal baru khusus</strong> (jam, ruang &amp; tutor tersendiri) atau <strong>menggabungkan ke kelompok belajar</strong> yang kuotanya masih tersedia.
+                        </p>
+                    """, unsafe_allow_html=True)
+                with ih_hdr_r:
+                    _render_live_wib_clock(theme="light", align="right")
+                    st.markdown("""
+                        <div style="text-align: right; margin-top: 4px;">
+                            <span style="background-color: #eff6ff; color: #1d4ed8; font-weight: 600; border: 1px solid #bfdbfe; padding: 3px 11px; border-radius: 20px; font-size: 11.5px;">
+                                🛡️ Tersimpan di Neon &amp; Anti-Bentrok
+                            </span>
+                        </div>
+                    """, unsafe_allow_html=True)
 
                 if not student_opts_jadwal or not program_opts:
                     st.warning("Pastikan data Siswa dan Program Belajar sudah tersedia di Neon terlebih dahulu.")
@@ -2844,6 +2991,11 @@ elif menu == "Jadwal":
 
                     today_wib_d = datetime.now(timezone(timedelta(hours=7))).date()
                     default_abs_d = today_wib_d if today_wib_d.weekday() < 5 else database.next_weekday_date(today_wib_d, min_offset_days=0)
+                    today_iso = today_wib_d.isoformat()
+                    if st.session_state.get("_last_inhal_today_iso") != today_iso:
+                        st.session_state["jadwal_inhal_abs_date"] = default_abs_d
+                        st.session_state["jadwal_inhal_repl_date"] = database.next_weekday_date(default_abs_d, min_offset_days=1)
+                        st.session_state["_last_inhal_today_iso"] = today_iso
 
                     ic1, ic2, ic3 = st.columns([3.0, 3.0, 2.2])
                     with ic1:
@@ -2874,7 +3026,7 @@ elif menu == "Jadwal":
                     if ih_mode == "Buat Jadwal Baru Khusus":
                         id1, id2, id3, id4, id5 = st.columns([1.8, 1.4, 1.8, 1.4, 3.2])
                         with id1:
-                            ih_absent_date = st.date_input("Tanggal berhalangan", value=default_abs_d, key="jadwal_inhal_abs_date")
+                            ih_absent_date = st.date_input("Tanggal berhalangan", key="jadwal_inhal_abs_date", format="DD/MM/YYYY")
                         ih_absent_day = database.get_indonesian_day_name(ih_absent_date)
                         with id2:
                             abs_day_lbl = ih_absent_day if ih_absent_day in database.ALLOWED_SCHEDULE_DAYS else f"{ih_absent_day} (Libur)"
@@ -2883,7 +3035,7 @@ elif menu == "Jadwal":
                             default_repl_d = database.next_weekday_date(ih_absent_date, min_offset_days=1)
                             if st.session_state.get("_last_inhal_mode") != ih_mode:
                                 st.session_state["jadwal_inhal_repl_date"] = default_repl_d
-                            ih_repl_date = st.date_input("Tanggal pengganti", value=default_repl_d, key="jadwal_inhal_repl_date")
+                            ih_repl_date = st.date_input("Tanggal pengganti", key="jadwal_inhal_repl_date", format="DD/MM/YYYY")
                         ih_repl_day = database.get_indonesian_day_name(ih_repl_date)
                         with id4:
                             repl_day_lbl = ih_repl_day if ih_repl_day in database.ALLOWED_SCHEDULE_DAYS else f"{ih_repl_day} (Libur)"
@@ -2966,7 +3118,7 @@ elif menu == "Jadwal":
                         ]
                         id1, id2, id3 = st.columns([2, 1.5, 4.5])
                         with id1:
-                            ih_absent_date = st.date_input("Tanggal berhalangan", value=default_abs_d, key="jadwal_inhal_abs_date")
+                            ih_absent_date = st.date_input("Tanggal berhalangan", key="jadwal_inhal_abs_date", format="DD/MM/YYYY")
                         ih_absent_day = database.get_indonesian_day_name(ih_absent_date)
                         with id2:
                             abs_day_lbl = ih_absent_day if ih_absent_day in database.ALLOWED_SCHEDULE_DAYS else f"{ih_absent_day} (Libur)"
@@ -3008,7 +3160,7 @@ elif menu == "Jadwal":
                             st.session_state["_last_inhal_mode"] = ih_mode
 
                             with gk3:
-                                ih_repl_date = st.date_input("Tanggal pengganti", value=suggested_grp_date, key="jadwal_inhal_repl_date")
+                                ih_repl_date = st.date_input("Tanggal pengganti", key="jadwal_inhal_repl_date", format="DD/MM/YYYY")
                             actual_grp_date_day = database.get_indonesian_day_name(ih_repl_date)
 
                             matched_day_sc = next((s for s in grp_scheds if s["day"] == ih_grp_day), grp_scheds[0] if grp_scheds else None)
@@ -3082,9 +3234,11 @@ elif menu == "Jadwal":
                     else [x for x in inhal_list if str(x.get("status") or "Terjadwal") == filter_ih_status]
                 )
 
-                th1, th2, th3, th4, th5, th6 = st.columns([2.1, 1.8, 1.9, 2.3, 1.3, 1.8])
+                th0, th1, th2, th3, th4, th5, th6 = st.columns([0.55, 2.0, 1.7, 1.8, 2.15, 1.25, 1.75])
+                with th0:
+                    st.markdown('<div class="table-th table-header-marker">NO</div>', unsafe_allow_html=True)
                 with th1:
-                    st.markdown('<div class="table-th table-header-marker">SISWA &amp; MATERI</div>', unsafe_allow_html=True)
+                    st.markdown('<div class="table-th">SISWA &amp; MATERI</div>', unsafe_allow_html=True)
                 with th2:
                     st.markdown('<div class="table-th">BERHALANGAN</div>', unsafe_allow_html=True)
                 with th3:
@@ -3103,8 +3257,10 @@ elif menu == "Jadwal":
                         unsafe_allow_html=True,
                     )
                 else:
-                    for ih in shown_inhal:
-                        r1, r2, r3, r4, r5, r6 = st.columns([2.1, 1.8, 1.9, 2.3, 1.3, 1.8])
+                    for idx_no, ih in enumerate(shown_inhal, start=1):
+                        r0, r1, r2, r3, r4, r5, r6 = st.columns([0.55, 2.0, 1.7, 1.8, 2.15, 1.25, 1.75])
+                        with r0:
+                            st.markdown(f'<div class="table-text-cell" style="color:#64748b; font-weight:600;">{idx_no}</div>', unsafe_allow_html=True)
                         with r1:
                             st.markdown(
                                 f'<div class="program-name-cell">{html.escape(str(ih["student_name"]))}</div>'
@@ -3341,9 +3497,11 @@ elif menu == "Tagihan":
     with st.container(border=True):
         st.markdown('<div class="table-card-marker"></div>', unsafe_allow_html=True)
 
-        th1, th2, th3, th4, th5, th6, th7 = st.columns([1.9, 1.8, 2.0, 1.2, 1.2, 1.3, 1.1])
+        th0, th1, th2, th3, th4, th5, th6, th7 = st.columns([0.55, 1.8, 1.7, 1.9, 1.15, 1.15, 1.25, 1.05])
+        with th0:
+            st.markdown('<div class="table-th table-header-marker">NO</div>', unsafe_allow_html=True)
         with th1:
-            st.markdown('<div class="table-th table-header-marker">NO. TAGIHAN</div>', unsafe_allow_html=True)
+            st.markdown('<div class="table-th">NO. TAGIHAN</div>', unsafe_allow_html=True)
         with th2:
             st.markdown('<div class="table-th">SISWA</div>', unsafe_allow_html=True)
         with th3:
@@ -3366,8 +3524,10 @@ elif menu == "Tagihan":
                 unsafe_allow_html=True,
             )
         else:
-            for b in period_bills:
-                r1, r2, r3, r4, r5, r6, r7 = st.columns([1.9, 1.8, 2.0, 1.2, 1.2, 1.3, 1.1])
+            for idx_no, b in enumerate(period_bills, start=1):
+                r0, r1, r2, r3, r4, r5, r6, r7 = st.columns([0.55, 1.8, 1.7, 1.9, 1.15, 1.15, 1.25, 1.05])
+                with r0:
+                    st.markdown(f'<div class="table-text-cell" style="color:#64748b; font-weight:600;">{idx_no}</div>', unsafe_allow_html=True)
                 with r1:
                     st.markdown(
                         f'<code style="font-size:13px; color:#d63384;">{html.escape(b["invoice_no"])}</code>',
@@ -3579,9 +3739,11 @@ elif menu == "Pembayaran":
     with st.container(border=True):
         st.markdown('<div class="table-card-marker"></div>', unsafe_allow_html=True)
 
-        th1, th2, th3, th4, th5, th6, th7, th8 = st.columns([1.8, 1.3, 1.3, 1.3, 1.3, 1.3, 1.2, 1.1])
+        th0, th1, th2, th3, th4, th5, th6, th7, th8 = st.columns([0.55, 1.7, 1.25, 1.25, 1.25, 1.25, 1.25, 1.15, 1.05])
+        with th0:
+            st.markdown('<div class="table-th table-header-marker">NO</div>', unsafe_allow_html=True)
         with th1:
-            st.markdown('<div class="table-th table-header-marker">SISWA</div>', unsafe_allow_html=True)
+            st.markdown('<div class="table-th">SISWA</div>', unsafe_allow_html=True)
         with th2:
             st.markdown('<div class="table-th">PERIODE</div>', unsafe_allow_html=True)
         with th3:
@@ -3606,8 +3768,10 @@ elif menu == "Pembayaran":
                 unsafe_allow_html=True,
             )
         else:
-            for b in bills:
-                r1, r2, r3, r4, r5, r6, r7, r8 = st.columns([1.8, 1.3, 1.3, 1.3, 1.3, 1.3, 1.2, 1.1])
+            for idx_no, b in enumerate(bills, start=1):
+                r0, r1, r2, r3, r4, r5, r6, r7, r8 = st.columns([0.55, 1.7, 1.25, 1.25, 1.25, 1.25, 1.25, 1.15, 1.05])
+                with r0:
+                    st.markdown(f'<div class="table-text-cell" style="color:#64748b; font-weight:600;">{idx_no}</div>', unsafe_allow_html=True)
                 with r1:
                     st.markdown(f'<div class="program-name-cell">{html.escape(b["student_name"])}</div>', unsafe_allow_html=True)
                 with r2:
@@ -3844,9 +4008,11 @@ elif menu == "Siswa dan Wali":
         st.markdown('<div class="table-card-marker"></div>', unsafe_allow_html=True)
 
         # Header Tabel
-        th1, th2, th3, th4, th5, th6 = st.columns([2.6, 1.1, 2.3, 2.2, 1.8, 1.7])
+        th0, th1, th2, th3, th4, th5, th6 = st.columns([0.55, 2.45, 1.05, 2.2, 2.1, 1.7, 1.65])
+        with th0:
+            st.markdown('<div class="table-th table-header-marker">NO</div>', unsafe_allow_html=True)
         with th1:
-            st.markdown('<div class="table-th table-header-marker">SISWA</div>', unsafe_allow_html=True)
+            st.markdown('<div class="table-th">SISWA</div>', unsafe_allow_html=True)
         with th2:
             st.markdown('<div class="table-th">JENJANG</div>', unsafe_allow_html=True)
         with th3:
@@ -3867,8 +4033,10 @@ elif menu == "Siswa dan Wali":
                 unsafe_allow_html=True,
             )
         else:
-            for s in display_students:
-                r1, r2, r3, r4, r5, r6 = st.columns([2.6, 1.1, 2.3, 2.2, 1.8, 1.7])
+            for idx_no, s in enumerate(display_students, start=1):
+                r0, r1, r2, r3, r4, r5, r6 = st.columns([0.55, 2.45, 1.05, 2.2, 2.1, 1.7, 1.65])
+                with r0:
+                    st.markdown(f'<div class="table-text-cell" style="color:#64748b; font-weight:600;">{idx_no}</div>', unsafe_allow_html=True)
                 with r1:
                     safe_name = html.escape(str(s["name"]))
                     safe_nis = html.escape(str(s.get("nis") or ""))
@@ -4458,9 +4626,11 @@ elif menu == "Kelompok Belajar":
             )
         else:
             st.markdown('<div class="table-card-marker"></div>', unsafe_allow_html=True)
-            th1, th2, th3, th4, th5, th6 = st.columns([2.3, 1.8, 1.5, 2.3, 2.2, 1.9])
+            th0, th1, th2, th3, th4, th5, th6 = st.columns([0.55, 2.15, 1.7, 1.45, 2.2, 2.1, 1.85])
+            with th0:
+                st.markdown('<div class="table-th table-header-marker">NO</div>', unsafe_allow_html=True)
             with th1:
-                st.markdown('<div class="table-th table-header-marker">SISWA</div>', unsafe_allow_html=True)
+                st.markdown('<div class="table-th">SISWA</div>', unsafe_allow_html=True)
             with th2:
                 st.markdown('<div class="table-th">MATERI &amp; MODE</div>', unsafe_allow_html=True)
             with th3:
@@ -4472,8 +4642,10 @@ elif menu == "Kelompok Belajar":
             with th6:
                 st.markdown('<div class="table-th" style="text-align:center;">AKSI</div>', unsafe_allow_html=True)
 
-            for r in inhal_active_recs:
-                r1, r2, r3, r4, r5, r6 = st.columns([2.3, 1.8, 1.5, 2.3, 2.2, 1.9])
+            for idx_no, r in enumerate(inhal_active_recs, start=1):
+                r0, r1, r2, r3, r4, r5, r6 = st.columns([0.55, 2.15, 1.7, 1.45, 2.2, 2.1, 1.85])
+                with r0:
+                    st.markdown(f'<div class="table-text-cell" style="color:#64748b; font-weight:600;">{idx_no}</div>', unsafe_allow_html=True)
                 with r1:
                     st.markdown(f'<div class="program-name-cell">{html.escape(str(r["student_name"]))}</div>', unsafe_allow_html=True)
                 with r2:
@@ -4966,19 +5138,11 @@ else:
                             Selamat Datang di Portal Admin Optimatika
                         </div>
                         <div style="font-size: 13.5px; color: rgba(255,255,255,0.68); line-height: 1.5; max-width: 680px;">
-                            Pusat monitoring dan pengelolaan operasional bimbel: pantau data siswa, jalannya jadwal bimbingan, absensi presensi harian, evaluasi tugas modul, serta status tagihan &amp; pembayaran SPP secara real-time.
+                            Pusat monitoring dan pengelolaan operasional bimbel: pantau data siswa, jalannya jadwal bimbingan, evaluasi tugas modul, serta status tagihan &amp; pembayaran SPP secara real-time.
                         </div>
                     """, unsafe_allow_html=True)
                 with wb_right:
-                    st.markdown(f"""
-                        <div style="display: flex; justify-content: flex-end; margin-bottom: 12px;">
-                            <span style="display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 9999px; font-size: 12.5px; font-weight: 500; background-color: rgba(255,255,255,0.12); color: #f1f5f9; border: 1px solid rgba(255,255,255,0.15);">
-                                <span>{html.escape(tgl_wib_str)}</span>
-                                <span style="opacity: 0.5;">·</span>
-                                <strong>{html.escape(jam_wib_str)}</strong>
-                            </span>
-                        </div>
-                    """, unsafe_allow_html=True)
+                    _render_live_wib_clock(theme="dark", align="right")
                     btn_col_a, btn_col_b = st.columns(2)
                     with btn_col_a:
                         if st.button("+ Siswa Baru", key="dash_btn_add_student", type="secondary", use_container_width=True):
@@ -5008,7 +5172,7 @@ else:
                 kpi_billing = {"total_masuk_str": "Rp 0", "total_tagihan_str": "Rp 0", "lunas": 0, "belum": 0, "menunggak": 0}
                 st.warning(f"Gagal memuat KPI pembayaran & SPP dari Neon: {e}")
 
-            kc1, kc2, kc3, kc4 = st.columns(4)
+            kc1, kc3, kc4 = st.columns(3)
 
             with kc1:
                 with st.container(border=True):
@@ -5039,27 +5203,6 @@ else:
                                 st.rerun()
                             else:
                                 st.toast("Menu Siswa dan Wali hanya tersedia untuk Administrator.")
-
-            with kc2:
-                with st.container(border=True):
-                    st.markdown('<div class="kpi-card-marker kpi-link-green"></div>', unsafe_allow_html=True)
-                    kc2_html = textwrap.dedent("""
-                        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px;">
-                            <span style="font-size:12px;font-weight:700;letter-spacing:0.6px;text-transform:uppercase;color:#64748b;">PRESENSI HARI INI</span>
-                            <span style="width:40px;height:40px;border-radius:12px;background:#ecfdf5;color:#059669;display:inline-flex;align-items:center;justify-content:center;font-size:18px;">
-                                <i class="bi bi-calendar-check-fill"></i>
-                            </span>
-                        </div>
-                        <div style="font-size:25px;font-weight:800;color:#121826;line-height:1.15;margin-bottom:8px;">95% Hadir</div>
-                        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;"><span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#eaf7ee;color:#137333;">18 Hadir</span><span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#fffbeb;color:#92400e;">1 Izin</span><span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#fce8e6;color:#c5221f;">0 Alpa</span></div>
-                        <div style="border-top:1px solid #f1f5f9;margin-bottom:8px;"></div>
-                    """).strip()
-                    st.markdown(kc2_html, unsafe_allow_html=True)
-                    f2_l, f2_r = st.columns([1.3, 1])
-                    with f2_l:
-                        st.markdown(f'<span style="font-size:12px;color:#64748b;">Sesi {html.escape(hari_wib)} aktif</span>', unsafe_allow_html=True)
-                    with f2_r:
-                        st.markdown('<div style="text-align:right;font-size:12px;font-weight:600;color:#059669;">Presensi Cepat</div>', unsafe_allow_html=True)
 
             with kc3:
                 with st.container(border=True):

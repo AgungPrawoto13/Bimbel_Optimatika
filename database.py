@@ -3056,10 +3056,10 @@ def sync_jadwal_ke_html():
     schedules = get_all_schedules()
 
     if not schedules:
-        rows_html = '              <tr><td colspan="6" class="text-center py-4 text-muted">Belum ada data jadwal di database Neon.</td></tr>\n'
+        rows_html = '              <tr><td colspan="7" class="text-center py-4 text-muted">Belum ada data jadwal di database Neon.</td></tr>\n'
     else:
         rows_list = []
-        for s in schedules:
+        for idx_no, s in enumerate(schedules, start=1):
             safe_day = html_lib.escape(str(s.get('day') or '-'))
             safe_start = html_lib.escape(str(s.get('start_time') or ''))
             safe_end = html_lib.escape(str(s.get('end_time') or ''))
@@ -3074,6 +3074,7 @@ def sync_jadwal_ke_html():
             room_id = int(s.get('room_id') or 0)
 
             row = f"""              <tr data-hari="{safe_day}" data-ruang="{safe_room}" data-tutor="{safe_tutor}" data-waktu="{safe_time}">
+                <td class="col-no text-muted fw-semibold">{idx_no}</td>
                 <td><strong>{safe_day}</strong></td>
                 <td>{safe_time}</td>
                 <td>{safe_group}</td>
